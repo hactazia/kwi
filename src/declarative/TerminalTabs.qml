@@ -18,10 +18,58 @@ RowLayout {
     property int position: Controls.TabBar.Header
     property real outerPadding: 0
     property bool showStatusIcons: true
+    property color barColor: Kirigami.Theme.backgroundColor
+    property color terminalColor: "black"
+    property real terminalOpacity: 1
+    // custom-arch : retrait haut/bas des onglets (façon barre des tâches)
+    property real tabTopInset: 4
+    property real tabBottomInset: 4
+    // custom-arch : écart latéral autour de l'onglet actif
+    property real activeTabSideInset: 3
     readonly property int count: tabBar.count
     readonly property int currentIndex: sessions.currentIndex
+
+    // custom-arch : largeurs d'onglets variables. L'onglet courant a la priorité
+    // quand la place manque ; les autres se partagent le reste.
+    readonly property real tabMinWidth: Kirigami.Units.gridUnit * 3
+    readonly property real tabMaxWidth: Math.round(Kirigami.Units.gridUnit * 14)
+    // custom-arch : petit gap au début de la liste, écart entre onglets réduit.
+    readonly property real tabSpacing: Kirigami.Units.smallSpacing / 2
+    readonly property real tabLeadingPadding: Kirigami.Units.smallSpacing
+    readonly property real tabAreaWidth: Math.max(0,
+        width - tabLeadingPadding - Math.max(0, count - 1) * tabSpacing)
+    readonly property real uniformTabWidth: Math.max(tabMinWidth,
+        Math.min(tabMaxWidth, tabAreaWidth / Math.max(1, count)))
+    readonly property real activeTabWidth: {
+        if (count <= 0 || uniformTabWidth >= tabMaxWidth)
+            return tabMaxWidth;
+
+        const fit = tabAreaWidth - Math.max(0, count - 1) * tabMinWidth;
+        if (fit >= tabMaxWidth)
+            return tabMaxWidth;
+        if (fit >= uniformTabWidth)
+            return fit;
+
+        // Trop d'onglets pour tout faire tenir : on priorise l'onglet courant.
+        return tabMaxWidth;
+    }
+    readonly property real inactiveTabWidth: {
+        if (count <= 1)
+            return tabMaxWidth;
+
+        const remaining = Math.max(0, tabAreaWidth - activeTabWidth);
+        return Math.max(tabMinWidth, Math.min(tabMaxWidth, remaining / (count - 1)));
+    }
+    readonly property real naturalWidth: Math.max(tabMinWidth,
+        tabLeadingPadding + count * tabMaxWidth + Math.max(0, count - 1) * tabSpacing)
     readonly property ListView view: tabBar.contentItem as ListView
-    readonly property bool overflowing: count * Kirigami.Units.gridUnit * 4 > width
+    readonly property bool overflowing: {
+        if (count <= 0)
+            return false;
+        const contentWidth = tabLeadingPadding + activeTabWidth + Math.max(0, count - 1) * inactiveTabWidth
+            + Math.max(0, count - 1) * tabSpacing;
+        return contentWidth > width + 0.5;
+    }
 
     // Clip the selected tab's frame opening to the scrolled viewport.
     readonly property real viewportLeft: tabBar.x + view.x
@@ -44,6 +92,8 @@ RowLayout {
     signal contextRequested(TerminalSession session)
     signal renameRequested(int index)
     signal newTabRequested
+    signal windowDragRequested
+    signal windowToggleMaximizeRequested
 
     objectName: "terminalTabs"
     spacing: 0
@@ -148,28 +198,44 @@ RowLayout {
         view.contentX = Math.max(view.originX, Math.min(view.originX + Math.max(0, view.contentWidth - view.width), view.contentX + distance));
     }
 
-    Controls.ToolButton {
-        objectName: "previousTabsButton"
+    component ScrollButton: Controls.ToolButton {
+        id: scrollButton
+
         Kirigami.MnemonicData.enabled: false
-        visible: root.overflowing
-        enabled: !root.view.atXBeginning
-        icon.name: "arrow-left"
-        text: KI18n.i18nc("@action:button", "Scroll Tabs Left")
         display: Controls.AbstractButton.IconOnly
 
-        onClicked: root.scrollTabs(-root.view.width / 2)
-
-        Controls.ToolTip.text: text
-        Controls.ToolTip.visible: hovered
-        Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        // custom-arch : bouton plat comme la barre des tâches
+        background: Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: 6
+            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b,
+                           scrollButton.pressed ? 0.17 : scrollButton.hovered || scrollButton.down ? 0.10 : 0)
+            border.width: 1
+            border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b,
+                                  scrollButton.hovered || scrollButton.down ? 0.07 : 0)
+        }
     }
 
     Controls.TabBar {
         id: tabBar
 
         objectName: "terminalTabBar"
-        // The enclosing toolbar owns the surface behind tabs and buttons.
-        background: null
+        // custom-arch : la partie vide de la barre déplace la fenêtre ;
+        // le fond est géré par la barre d'outils (découpe sous l'onglet actif).
+        background: MouseArea {
+            acceptedButtons: Qt.LeftButton
+            onPressed: root.windowDragRequested()
+            onDoubleClicked: root.windowToggleMaximizeRequested()
+            onWheel: wheel => {
+                const delta = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x : wheel.angleDelta.y;
+                root.scrollTabs(-delta);
+            }
+        }
+        // custom-arch : petit gap entre les onglets, comme la barre des tâches Plasma
+        spacing: root.tabSpacing
+        leftPadding: root.tabLeadingPadding
+        rightPadding: 0
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.topMargin: position === Controls.TabBar.Header ? root.outerPadding : -root.outerPadding
@@ -178,6 +244,10 @@ RowLayout {
         position: root.position
         currentIndex: root.sessions.currentIndex
         contentItem.objectName: "terminalTabList"
+        Binding { target: root.view; property: "interactive"; value: false }
+        // custom-arch : le style desktop n'applique pas TabBar.spacing au ListView ;
+        // sans ça, un vide grandissant apparaît après le dernier onglet.
+        Binding { target: root.view; property: "spacing"; value: tabBar.spacing }
 
         Binding {
             root.view.snapMode: ListView.NoSnap
@@ -190,10 +260,17 @@ RowLayout {
         implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, contentItem.implicitHeight + topPadding + bottomPadding)
         contentHeight: availableHeight
 
-        readonly property real tabWidth: Math.max(Kirigami.Units.gridUnit * 4, Math.min(Kirigami.Units.gridUnit * 14, width / Math.max(1, count)))
+
 
         function revealCurrent(): void {
             setCurrentIndex(root.sessions.currentIndex);
+
+            // custom-arch : si tout tient, on reste collé à gauche (pas de décalage
+            // résiduel qui créerait un vide entre le dernier onglet et le « + »).
+            if (root.view.contentWidth <= root.view.width) {
+                root.view.contentX = root.view.originX;
+                return;
+            }
 
             if (currentIndex >= 0)
                 root.view.positionViewAtIndex(currentIndex, ListView.Contain);
@@ -249,14 +326,19 @@ RowLayout {
             delegate: TerminalTabButton {
                 id: tabButton
 
-                width: tabBar.tabWidth
+                width: tabButton.checked ? root.activeTabWidth : root.inactiveTabWidth
                 height: tabBar.availableHeight
                 showStatusIcons: root.showStatusIcons
+                terminalColor: root.terminalColor
+                terminalOpacity: root.terminalOpacity
+                tabTopInset: root.tabTopInset
+                tabBottomInset: root.tabBottomInset
+                tabSideInset: root.activeTabSideInset
                 checked: index === root.sessions.currentIndex
                 draggable: root.dragController !== null
                 dragging: dragHelper.Drag.active && dragHelper.tab === tabButton
                 readonly property bool moving: dragHelper.local && dragHelper.tab === tabButton
-                z: moving ? 1 : 0
+                z: moving ? 2 : tabButton.checked ? 1 : 0
 
                 transform: Translate {
                     x: tabButton.moving ? dragHelper.tabX - tabButton.x + root.view.contentX : 0
@@ -267,7 +349,7 @@ RowLayout {
                     anchors.fill: parent
                     z: -2
                     visible: tabButton.moving
-                    color: Kirigami.Theme.backgroundColor
+                    color: root.barColor
                 }
 
                 DropArea {
@@ -303,6 +385,78 @@ RowLayout {
                 onDragMoved: scenePosition => dragHelper.move(scenePosition)
                 onDragReleased: accepted => dragHelper.release(tabButton, accepted)
                 onNavigationRequested: key => tabBar.navigateKey(key)
+            }
+        }
+
+        // custom-arch : la partie vide de la barre d'onglets déplace la fenêtre.
+        // L'overlay laisse passer les clics qui tombent sur un onglet.
+        MouseArea {
+            id: headerDragArea
+            parent: tabBar
+            anchors.fill: parent
+            z: 1000
+            acceptedButtons: Qt.LeftButton
+
+            property real lastReleaseTime: 0
+            property bool moveStarted: false
+
+            function onTab(point: point): bool {
+                if (!root.view)
+                    return false;
+
+                const p = tabBar.mapToItem(root.view, point.x, point.y);
+                const index = root.view.indexAt(p.x + root.view.contentX, p.y + root.view.contentY);
+                if (index < 0)
+                    return false;
+
+                const item = root.view.itemAtIndex(index);
+                if (!item)
+                    return false;
+
+                // La marge haute de l'onglet reste une zone d'en-tête.
+                const local = item.mapFromItem(root.view, p.x, p.y);
+                return local.y >= root.tabTopInset;
+            }
+
+            onPressed: mouse => {
+                if (onTab(Qt.point(mouse.x, mouse.y))) {
+                    mouse.accepted = false;
+                    return;
+                }
+                const now = Date.now();
+                if (lastReleaseTime > 0 && now - lastReleaseTime < 450) {
+                    // Double-clic sur l'en-tête : bascule maximisé / restauré.
+                    lastReleaseTime = 0;
+                    moveTimer.stop();
+                    root.windowToggleMaximizeRequested();
+                    return;
+                }
+                moveStarted = false;
+                moveTimer.restart();
+            }
+            onReleased: {
+                moveTimer.stop();
+                if (!moveStarted)
+                    lastReleaseTime = Date.now();
+                moveStarted = false;
+            }
+            onCanceled: {
+                moveTimer.stop();
+                moveStarted = false;
+            }
+            onDoubleClicked: mouse => {
+                if (onTab(Qt.point(mouse.x, mouse.y)))
+                    mouse.accepted = false;
+            }
+
+            Timer {
+                id: moveTimer
+                interval: 120
+                repeat: false
+                onTriggered: {
+                    headerDragArea.moveStarted = true;
+                    root.windowDragRequested();
+                }
             }
         }
 
@@ -417,21 +571,43 @@ RowLayout {
 
             onDoubleClicked: root.newTabRequested()
         }
-    }
 
-    Controls.ToolButton {
-        objectName: "nextTabsButton"
-        Kirigami.MnemonicData.enabled: false
-        visible: root.overflowing
-        enabled: !root.view.atXEnd
-        icon.name: "arrow-right"
-        text: KI18n.i18nc("@action:button", "Scroll Tabs Right")
-        display: Controls.AbstractButton.IconOnly
+        // custom-arch : boutons de défilement en surimpression (ne prennent pas
+        // de place dans la barre, pour garder le même écart avec le « + »).
+        ScrollButton {
+            objectName: "previousTabsButton"
+            parent: tabBar
+            z: 2000
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.overflowing
+            enabled: !root.view.atXBeginning
+            icon.name: "arrow-left"
+            text: KI18n.i18nc("@action:button", "Scroll Tabs Left")
 
-        onClicked: root.scrollTabs(root.view.width / 2)
+            onClicked: root.scrollTabs(-root.view.width / 2)
 
-        Controls.ToolTip.text: text
-        Controls.ToolTip.visible: hovered
-        Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            Controls.ToolTip.text: text
+            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        }
+
+        ScrollButton {
+            objectName: "nextTabsButton"
+            parent: tabBar
+            z: 2000
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.overflowing
+            enabled: !root.view.atXEnd
+            icon.name: "arrow-right"
+            text: KI18n.i18nc("@action:button", "Scroll Tabs Right")
+
+            onClicked: root.scrollTabs(root.view.width / 2)
+
+            Controls.ToolTip.text: text
+            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        }
     }
 }

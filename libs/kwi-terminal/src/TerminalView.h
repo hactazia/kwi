@@ -560,6 +560,7 @@ private:
     [[nodiscard]] QPointF terminalPosition(QPointF position) const;
     [[nodiscard]] QUrl linkAtPosition(QPointF position, QRegion *cells = nullptr) const;
     bool reportMouse(QMouseEvent *event, bool release, bool motion);
+    bool moveCursorToCell(const QPoint &cell);
     void sendMouse(GhosttyQt::MouseEvent event);
     void updateSelection(GhosttyQt::SelectionEvent::Type type, QPointF position, quint64 timestamp = 0);
     void updateHoveredLink(std::optional<QPointF> position, Qt::KeyboardModifiers modifiers);
@@ -622,6 +623,10 @@ private:
     bool m_mousePressConsumed{false};
     bool m_dragPending{false};
     QPointF m_dragStart;
+
+    // custom-arch : clic simple sur la ligne de commande = déplacer le curseur.
+    bool m_clickToMoveCandidate{false};
+    QPoint m_clickToMoveCell;
 
     bool m_confirmMultilinePaste{true};
     bool m_copyOnSelect{false};

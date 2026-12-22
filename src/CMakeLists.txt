@@ -42,6 +42,7 @@ set(kwi_qml_files
 set(kwi_ui_sources
     ui/TextFormatting.cpp ui/TextFormatting.h
     settings/WindowColorSchemes.cpp settings/WindowColorSchemes.h
+    ui/SystemMenu.cpp ui/SystemMenu.h
     ui/WebShortcutModel.cpp ui/WebShortcutModel.h)
 
 set_source_files_properties(declarative/+org.kde.union/TerminalSearchField.qml

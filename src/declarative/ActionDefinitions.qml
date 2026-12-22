@@ -21,13 +21,13 @@ AC.ActionCollectionManager {
         AC.ActionData { name: "new_window"; text: KI18n.i18nc("@action", "New Window"); icon.name: "window-new"; defaultShortcut: "Ctrl+Shift+N" }
         AC.ActionData { name: "auto_hide_tab_bar"; text: KI18n.i18nc("@action", "Hide Tab Bar for Single Tabs"); icon.name: "tab"; defaultShortcut: "Ctrl+Shift+M" }
         AC.ActionData { name: "fullscreen"; text: KI18n.i18nc("@action", "Full Screen"); icon.name: "view-fullscreen"; defaultShortcut: "Ctrl+Shift+F11" }
-        AC.ActionData { name: "new_tab"; text: KI18n.i18nc("@action", "New Tab"); icon.name: "tab-new"; defaultShortcut: "Ctrl+Shift+T" }
-        AC.ActionData { name: "close_tab"; text: KI18n.i18nc("@action", "Close Tab"); icon.name: "tab-close"; defaultShortcut: "Ctrl+Shift+W" }
+        AC.ActionData { name: "new_tab"; text: KI18n.i18nc("@action", "New Tab"); icon.name: "tab-new"; defaultShortcut: "Ctrl+T"; defaultAlternateShortcut: "Ctrl+Shift+T" }
+        AC.ActionData { name: "close_tab"; text: KI18n.i18nc("@action", "Close Tab"); icon.name: "tab-close"; defaultShortcut: "Ctrl+W"; defaultAlternateShortcut: "Ctrl+Shift+W" }
         AC.ActionData { name: "rename_tab"; text: KI18n.i18nc("@action", "Rename Tab…"); icon.name: "edit-rename"; defaultShortcut: "Ctrl+Alt+S" }
-        AC.ActionData { name: "next_tab"; text: KI18n.i18nc("@action", "Next Tab"); icon.name: "go-next"; defaultShortcut: "Shift+Right"; defaultAlternateShortcut: "Ctrl+PgDown" }
-        AC.ActionData { name: "previous_tab"; text: KI18n.i18nc("@action", "Previous Tab"); icon.name: "go-previous"; defaultShortcut: "Shift+Left"; defaultAlternateShortcut: "Ctrl+PgUp" }
-        AC.ActionData { name: "last_used_tab"; text: KI18n.i18nc("@action", "Last Used Tabs"); icon.name: "tab-duplicate"; defaultShortcut: "Ctrl+Tab" }
-        AC.ActionData { name: "last_used_tab_reverse"; text: KI18n.i18nc("@action", "Last Used Tabs (Reverse)"); icon.name: "tab-duplicate"; defaultShortcut: "Ctrl+Shift+Tab" }
+        AC.ActionData { name: "next_tab"; text: KI18n.i18nc("@action", "Next Tab"); icon.name: "go-next"; defaultShortcut: "Ctrl+Tab"; defaultAlternateShortcut: "Ctrl+PgDown" }
+        AC.ActionData { name: "previous_tab"; text: KI18n.i18nc("@action", "Previous Tab"); icon.name: "go-previous"; defaultShortcut: "Ctrl+Shift+Tab"; defaultAlternateShortcut: "Ctrl+PgUp" }
+        AC.ActionData { name: "last_used_tab"; text: KI18n.i18nc("@action", "Last Used Tabs"); icon.name: "tab-duplicate" }
+        AC.ActionData { name: "last_used_tab_reverse"; text: KI18n.i18nc("@action", "Last Used Tabs (Reverse)"); icon.name: "tab-duplicate" }
         AC.ActionData { name: "move_tab_left"; text: KI18n.i18nc("@action", "Move Tab Left"); icon.name: "go-previous"; defaultShortcut: "Ctrl+Alt+Left" }
         AC.ActionData { name: "move_tab_right"; text: KI18n.i18nc("@action", "Move Tab Right"); icon.name: "go-next"; defaultShortcut: "Ctrl+Alt+Right" }
         AC.ActionData { name: "detach_tab"; text: KI18n.i18nc("@action", "Detach Tab"); icon.name: "window-new" }

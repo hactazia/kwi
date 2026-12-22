@@ -21,6 +21,14 @@ Controls.TabButton {
     property bool showStatusIcons: true
     property bool draggable: false
     property bool dragging: false
+    // custom-arch : couleur du terminal pour l'onglet actif
+    property color terminalColor: "black"
+    property real terminalOpacity: 1
+    // custom-arch : retrait haut/bas des onglets (façon barre des tâches)
+    property real tabTopInset: 4
+    property real tabBottomInset: 4
+    // custom-arch : écart latéral autour de l'onglet actif
+    property real tabSideInset: 3
     readonly property bool dragGestureActive: tabDrag.active
     readonly property string monitoringDescription: session.monitorActivity && session.monitorSilence ? KI18n.i18nc("@info:tooltip", "Monitoring activity and silence") : session.monitorActivity ? KI18n.i18nc("@info:tooltip", "Monitoring activity") : session.monitorSilence ? KI18n.i18nc("@info:tooltip", "Monitoring silence") : ""
     readonly property bool hasProgress: !session.finished && session.progressState !== Terminal.Session.None
@@ -42,6 +50,20 @@ Controls.TabButton {
         }
     }
 
+    // custom-arch : largeur minimale pour afficher un vrai début de titre plutôt
+    // qu'une simple ellipse ; en dessous, on n'affiche que l'icône.
+    TextMetrics {
+        id: ellipsisMetrics
+        font: control.font
+        text: "…"
+    }
+    TextMetrics {
+        id: charMetrics
+        font: control.font
+        text: "x"
+    }
+    readonly property real minTitleWidth: ellipsisMetrics.advanceWidth + charMetrics.advanceWidth
+
     signal closeRequested
     signal contextRequested
     signal renameRequested
@@ -56,7 +78,9 @@ Controls.TabButton {
     // HACK: Union's QWidget style skips tab frames with empty native text.
     // Keep one space until it paints frames without native text or icons.
     text: " "
-    leftPadding: Kirigami.Units.smallSpacing * 2
+    // custom-arch : mêmes marges actif/inactif pour que le contenu ne bouge pas
+    // quand l'onglet change d'état (seul le fond change de forme).
+    leftPadding: Kirigami.Units.smallSpacing * 4
     rightPadding: leftPadding
     topPadding: Kirigami.Units.smallSpacing
     bottomPadding: Kirigami.Units.smallSpacing
@@ -75,15 +99,104 @@ Controls.TabButton {
         }
     }
 
+    // custom-arch : l'onglet actif est raccordé au terminal avec des coins
+    // supérieurs arrondis et un léger retrait latéral ; les onglets inactifs
+    // sont des tuiles avec un retrait haut/bas.
+    background: Canvas {
+        id: tabShape
+
+        x: 0
+        y: 0
+        width: control.width
+        height: control.height
+        rotation: control.Controls.TabBar.position === Controls.TabBar.Footer ? 180 : 0
+
+        Connections {
+            target: control
+            function onCheckedChanged() { tabShape.requestPaint(); }
+            function onHoveredChanged() { tabShape.requestPaint(); }
+            function onPressedChanged() { tabShape.requestPaint(); }
+            function onTerminalColorChanged() { tabShape.requestPaint(); }
+            function onTerminalOpacityChanged() { tabShape.requestPaint(); }
+            function onTabTopInsetChanged() { tabShape.requestPaint(); }
+            function onTabBottomInsetChanged() { tabShape.requestPaint(); }
+            function onTabSideInsetChanged() { tabShape.requestPaint(); }
+        }
+
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d");
+            ctx.clearRect(0, 0, width, height);
+
+            const w = control.width;
+            const h = control.height;
+
+            const top = control.tabTopInset;
+            const inset = control.tabSideInset;
+            const x = inset;
+            const tw = w - 2 * inset;
+            const r = Math.min(7, tw / 2);
+
+            function tabPath(): void {
+                ctx.beginPath();
+                ctx.moveTo(x, h);
+                ctx.lineTo(x, top + r);
+                ctx.quadraticCurveTo(x, top, x + r, top);
+                ctx.lineTo(x + tw - r, top);
+                ctx.quadraticCurveTo(x + tw, top, x + tw, top + r);
+                ctx.lineTo(x + tw, h);
+                ctx.closePath();
+            }
+
+            if (control.checked) {
+                // Onglet actif : coins supérieurs arrondis, raccordé au terminal,
+                // avec un retrait latéral pour laisser un gap avec les autres.
+                ctx.save();
+                ctx.shadowColor = Qt.rgba(0, 0, 0, 0.35);
+                ctx.shadowBlur = 6;
+                ctx.shadowOffsetY = 2;
+                ctx.fillStyle = Qt.rgba(control.terminalColor.r, control.terminalColor.g, control.terminalColor.b, control.terminalOpacity);
+                tabPath();
+                ctx.fill();
+                ctx.restore();
+            } else if (control.hovered || control.pressed) {
+                // Bouton flottant, détaché du bas (contraste avec le terminal).
+                const tint = Kirigami.Theme.textColor;
+                ctx.fillStyle = Qt.rgba(tint.r, tint.g, tint.b, control.pressed ? 0.17 : 0.10);
+                const tr = 6;
+                const th = h - top - control.tabBottomInset;
+                ctx.beginPath();
+                ctx.moveTo(x + tr, top);
+                ctx.lineTo(x + tw - tr, top);
+                ctx.quadraticCurveTo(x + tw, top, x + tw, top + tr);
+                ctx.lineTo(x + tw, top + th - tr);
+                ctx.quadraticCurveTo(x + tw, top + th, x + tw - tr, top + th);
+                ctx.lineTo(x + tr, top + th);
+                ctx.quadraticCurveTo(x, top + th, x, top + th - tr);
+                ctx.lineTo(x, top + tr);
+                ctx.quadraticCurveTo(x, top, x + tr, top);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+    }
+
     contentItem: RowLayout {
         spacing: Kirigami.Units.smallSpacing
 
         Kirigami.Icon {
             objectName: "terminalTabIcon" + control.index
-            visible: control.showStatusIcons && control.session.iconName.length > 0
+
+            // custom-arch : icône de l'application en cours (ou du shell) à gauche
+            // du titre ; les icônes de statut (attention, erreur…) priment.
+            readonly property string appIcon: control.session.applicationIconName
+            readonly property bool hasStatusIcon: control.showStatusIcons && control.session.iconName.length > 0
+
+            visible: hasStatusIcon || appIcon.length > 0
             Layout.preferredWidth: Kirigami.Units.iconSizes.small
             Layout.preferredHeight: Kirigami.Units.iconSizes.small
-            source: control.session.iconName
+            source: hasStatusIcon ? control.session.iconName : appIcon
             Kirigami.Theme.textColor: titleLabel.color
         }
 
@@ -96,6 +209,8 @@ Controls.TabButton {
             font: control.font
             textFormat: Text.PlainText
             elide: Text.ElideRight
+            // custom-arch : pas de "…" seul, on passe en icône seule.
+            opacity: titleLabel.width >= control.minTitleWidth ? 1 : 0
 
             states: State {
                 when: control.session.hasUnreadOutput

@@ -10,6 +10,7 @@
 #include <QString>
 #include <QUrl>
 #include <QVariant>
+#include <QVariantMap>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 namespace Kwi
@@ -34,6 +35,7 @@ public:
 
     Q_INVOKABLE void refresh(const QString &selectedText);
     [[nodiscard]] Q_INVOKABLE QUrl searchUrl(int row) const;
+    [[nodiscard]] Q_INVOKABLE QVariantMap providerAt(int row) const;
     Q_INVOKABLE void configure();
 
 Q_SIGNALS:

@@ -3,21 +3,35 @@
 
 import QtQuick
 import QtQuick.Templates as T
-import org.kde.kwi
+import org.kde.kirigami as Kirigami
 
+// custom-arch : croix d'onglet visible, survol rouge façon Windows Terminal.
 T.ToolButton {
     id: control
 
     property bool selected: false
 
-    implicitWidth: implicitBackgroundWidth
-    implicitHeight: implicitBackgroundHeight
-    hoverEnabled: Application.styleHints.useHoverEffects
+    implicitWidth: Kirigami.Units.iconSizes.small
+    implicitHeight: implicitWidth
+    hoverEnabled: true
+    focusPolicy: Qt.NoFocus
 
-    background: NativeTabClose {
-        objectName: "nativeTabCloseVisual"
-        hovered: control.hovered
-        pressed: control.down
-        selected: control.selected
+    background: Rectangle {
+        anchors.fill: parent
+        radius: width / 2
+        color: control.down ? "#a32216" : control.hovered ? "#c42b1c" : "transparent"
+        Behavior on color { ColorAnimation { duration: 100 } }
+    }
+
+    contentItem: Item {
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            source: "window-close"
+            color: control.hovered || control.down ? "#ffffff" : Kirigami.Theme.textColor
+            opacity: control.hovered || control.down ? 1 : 0.7
+            width: Math.round(Kirigami.Units.iconSizes.small * 0.75)
+            height: width
+            Behavior on opacity { NumberAnimation { duration: 90 } }
+        }
     }
 }

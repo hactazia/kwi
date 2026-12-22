@@ -37,7 +37,8 @@ void DesktopIntegration::initializeApplicationIcon()
         QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << resourcePath);
     }
 
-    QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("org.kde.kwi")));
+    // custom-arch : icône de terminal générique (comme la taskbar / le menu Plasma)
+    QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("utilities-terminal")));
 }
 
 namespace

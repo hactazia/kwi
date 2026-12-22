@@ -4,6 +4,10 @@
 #include "TerminalSession.h"
 #include "settings/TerminalSettings.h"
 
+#include <QFileInfo>
+#include <QIcon>
+#include <QSet>
+
 #include <utility>
 
 namespace Kwi
@@ -28,6 +32,8 @@ TerminalSession::TerminalSession(TerminalSettings *settings, TerminalPresets *pr
     connect(settings, &TerminalSettings::remoteTitleFormatChanged, this, &TerminalSession::updateTitleFormat);
     connect(presets, &TerminalPresets::changed, this, &TerminalSession::refreshPreset);
     connect(this, &Session::sshInfoChanged, this, &TerminalSession::updateTitleFormat);
+    connect(this, &Session::foregroundCommandChanged, this, &TerminalSession::applicationIconNameChanged);
+    connect(this, &Session::launchedProgramNameChanged, this, &TerminalSession::applicationIconNameChanged);
     connect(this, &Session::exitStatusChanged, this, &TerminalSession::iconNameChanged);
     connect(this, &Session::progressChanged, this, &TerminalSession::iconNameChanged);
     connect(this, &Session::readOnlyChanged, this, &TerminalSession::iconNameChanged);
@@ -126,6 +132,48 @@ QString TerminalSession::iconName() const
     }
 
     return isFinished() ? QStringLiteral("dialog-ok-apply") : QString{};
+}
+
+QString TerminalSession::applicationIconName() const
+{
+    QString command{foregroundCommandName()};
+    if (command.isEmpty()) {
+        command = launchedProgramName();
+    }
+    command = QFileInfo(command).fileName();
+    if (command.isEmpty()) {
+        return {};
+    }
+
+    static const QSet<QString> shells{
+        QStringLiteral("sh"), QStringLiteral("bash"), QStringLiteral("zsh"), QStringLiteral("fish"),
+        QStringLiteral("dash"), QStringLiteral("ksh"), QStringLiteral("tcsh"), QStringLiteral("csh"),
+        QStringLiteral("nu"), QStringLiteral("xonsh"),
+    };
+
+    QStringList candidates{command};
+    if (command == QLatin1String("nvim") || command == QLatin1String("vi")) {
+        candidates << QStringLiteral("vim");
+    } else if (command == QLatin1String("code") || command == QLatin1String("code-oss")) {
+        candidates << QStringLiteral("vscode") << QStringLiteral("visual-studio-code");
+    } else if (command == QLatin1String("obs")) {
+        candidates << QStringLiteral("obs-studio");
+    } else if (command.startsWith(QLatin1String("python"))) {
+        candidates << QStringLiteral("text-x-python");
+    } else if (command == QLatin1String("node")) {
+        candidates << QStringLiteral("nodejs");
+    }
+    if (shells.contains(command)) {
+        candidates << QStringLiteral("utilities-terminal");
+    }
+
+    for (const QString &candidate : candidates) {
+        if (!QIcon::fromTheme(candidate).isNull()) {
+            return candidate;
+        }
+    }
+
+    return shells.contains(command) ? QStringLiteral("utilities-terminal") : QString{};
 }
 
 void TerminalSession::updateTitleFormat()

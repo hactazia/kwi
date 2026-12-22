@@ -1731,11 +1731,80 @@ bool TerminalView::reportMouse(QMouseEvent *event, bool release, bool motion)
     return true;
 }
 
+bool TerminalView::moveCursorToCell(const QPoint &cell)
+{
+    if (!m_session || !m_session->terminal() || m_session->isReadOnly() || m_session->alternateScreen()) {
+        return false;
+    }
+
+    const QPoint cursor{m_frame.cursor};
+
+    if (cursor.x() < 0 || cursor.y() < 0 || cursor.y() >= m_frame.rows.size() || cell.y() != cursor.y()) {
+        return false;
+    }
+
+    const auto &row = m_frame.rows.at(cursor.y());
+
+    if (row.isEmpty()) {
+        return false;
+    }
+
+    int targetX{qBound(0, cell.x(), int(row.size()) - 1)};
+
+    // Clic sur la moitié droite d'un caractère large : viser le caractère.
+    if (row.at(targetX).width == 0 && targetX > 0) {
+        --targetX;
+    }
+
+    int steps{0};
+
+    if (targetX < cursor.x()) {
+        for (int x = targetX; x < cursor.x() && x < row.size(); ++x) {
+            if (row.at(x).width > 0) {
+                ++steps;
+            }
+        }
+
+        if (steps > 0) {
+            QByteArray bytes;
+            bytes.reserve(steps * 3);
+
+            for (int i = 0; i < steps; ++i) {
+                bytes.append("\x1b[D", 3);
+            }
+
+            m_session->send(bytes);
+            return true;
+        }
+    } else if (targetX > cursor.x()) {
+        for (int x = cursor.x(); x < targetX && x < row.size(); ++x) {
+            if (row.at(x).width > 0) {
+                ++steps;
+            }
+        }
+
+        if (steps > 0) {
+            QByteArray bytes;
+            bytes.reserve(steps * 3);
+
+            for (int i = 0; i < steps; ++i) {
+                bytes.append("\x1b[C", 3);
+            }
+
+            m_session->send(bytes);
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void TerminalView::mousePressEvent(QMouseEvent *event)
 {
     setKeyboardSelectionMode(false);
     forceActiveFocus();
     m_selecting = false;
+    m_clickToMoveCandidate = false;
     m_selectionRectangle = event->modifiers().testFlag(Qt::ControlModifier) && event->modifiers().testFlag(Qt::AltModifier);
     m_selectionScrollTimer.stop();
 
@@ -1795,6 +1864,11 @@ void TerminalView::mousePressEvent(QMouseEvent *event)
 
     if (event->button() == Qt::LeftButton) {
         m_selecting = true;
+        // custom-arch : un clic simple sur la ligne du curseur déplacera le curseur.
+        m_clickToMoveCandidate = event->modifiers() == Qt::NoModifier && m_hoveredLink.isEmpty() && m_session && m_session->terminal()
+            && !m_session->isReadOnly() && !m_session->alternateScreen() && m_frame.cursor.x() >= 0 && m_frame.cursor.y() >= 0
+            && pressedCell.y() == m_frame.cursor.y();
+        m_clickToMoveCell = pressedCell;
         const bool extend{event->modifiers().testFlag(Qt::ShiftModifier) && m_session && m_session->terminal()
                           && m_session->terminal()->canExtendSelectionGesture()};
         updateSelection(extend ? GhosttyQt::SelectionEvent::Type::Drag : GhosttyQt::SelectionEvent::Type::Press, event->position(), event->timestamp());
@@ -1841,6 +1915,11 @@ void TerminalView::mouseMoveEvent(QMouseEvent *event)
 
     if (m_selecting) {
         updateSelection(GhosttyQt::SelectionEvent::Type::Drag, event->position());
+
+        if (m_clickToMoveCandidate && cellAt(event->position()) != m_clickToMoveCell) {
+            m_clickToMoveCandidate = false;
+        }
+
         event->accept();
 
         return;
@@ -1858,6 +1937,22 @@ void TerminalView::mouseMoveEvent(QMouseEvent *event)
 void TerminalView::mouseReleaseEvent(QMouseEvent *event)
 {
     m_selectionScrollTimer.stop();
+
+    if (event->button() == Qt::LeftButton && m_clickToMoveCandidate) {
+        const bool simpleClick{cellAt(event->position()) == m_clickToMoveCell};
+        m_clickToMoveCandidate = false;
+
+        if (simpleClick && moveCursorToCell(m_clickToMoveCell)) {
+            if (m_session && m_session->terminal()) {
+                m_session->terminal()->cancelSelectionGesture();
+            }
+
+            m_selecting = false;
+            event->accept();
+
+            return;
+        }
+    }
 
     if (m_dragPending && event->button() == Qt::LeftButton) {
         m_dragPending = false;
@@ -1916,6 +2011,7 @@ void TerminalView::mouseReleaseEvent(QMouseEvent *event)
 void TerminalView::mouseDoubleClickEvent(QMouseEvent *event)
 {
     // Qt Quick already delivered this click as a press. Ghostty counts presses.
+    m_clickToMoveCandidate = false;
     event->accept();
 }
 
@@ -1927,6 +2023,7 @@ void TerminalView::mouseUngrabEvent()
     m_selecting = false;
     m_selectionScrollTimer.stop();
     m_dragPending = false;
+    m_clickToMoveCandidate = false;
     QQuickItem::mouseUngrabEvent();
 }
 

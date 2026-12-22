@@ -99,6 +99,16 @@ void WebShortcutModel::refresh(const QString &selectedText)
     Q_EMIT refreshed();
 }
 
+QVariantMap WebShortcutModel::providerAt(int row) const
+{
+    if (row < 0 || row >= count()) {
+        return {};
+    }
+
+    const auto &provider = m_providers.at(row);
+    return {{QStringLiteral("name"), provider.name}, {QStringLiteral("iconName"), provider.iconName}};
+}
+
 QUrl WebShortcutModel::searchUrl(int row) const
 {
     if (row < 0 || row >= count()) {

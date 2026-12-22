@@ -13,10 +13,12 @@ namespace Kwi
 {
 QString systemShell(const QProcessEnvironment &environment)
 {
-    QString shell{environment.value(QStringLiteral("SHELL"))};
+    // custom-arch : le shell de connexion de l'utilisateur (zsh) passe avant
+    // le SHELL hérité du conteneur (souvent /bin/bash).
+    QString shell{KUser{}.shell()};
 
     if (shell.isEmpty()) {
-        shell = KUser{}.shell();
+        shell = environment.value(QStringLiteral("SHELL"));
     }
 
     return shell.isEmpty() ? QStringLiteral("/bin/sh") : shell;

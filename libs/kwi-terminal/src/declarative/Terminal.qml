@@ -43,6 +43,11 @@ FocusScope {
     */
     property bool showScrollBar: true
 
+    // custom-arch : barre visible seulement s'il y a du contenu à défiler,
+    // et jamais dans une application plein écran (terminal interactif).
+    readonly property bool scrollBarNeeded: showScrollBar && terminal.session !== null
+        && !terminal.session.alternateScreen && terminal.scrollSize < 1
+
     /*!
         \qmlmethod size Terminal::sizeForGrid(int columns, int rows)
         Returns the size from \l {TerminalView::sizeForGrid()}{view.sizeForGrid()}
@@ -142,9 +147,11 @@ FocusScope {
         }
     }
 
+    // custom-arch : même fond que le terminal derrière la barre de défilement
+    // (sans bordure ni marge, pour éviter tout vide sur le bord de la fenêtre).
     Rectangle {
         anchors.fill: scrollbar
-        visible: root.showScrollBar
+        visible: root.scrollBarNeeded
         color: scrollbar.Kirigami.Theme.backgroundColor
         Accessible.ignored: true
     }
@@ -156,21 +163,42 @@ FocusScope {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
-        width: root.showScrollBar ? implicitWidth : 0
+        width: root.scrollBarNeeded ? implicitWidth : 0
         orientation: Qt.Vertical
 
         Kirigami.Theme.inherit: false
         Kirigami.Theme.backgroundColor: Qt.alpha(terminal.colorScheme === "system" ? root.Kirigami.Theme.backgroundColor : terminal.backgroundColor, terminal.backgroundOpacity)
         Kirigami.Theme.textColor: terminal.colorScheme === "system" ? root.Kirigami.Theme.textColor : terminal.foregroundColor
 
+        // custom-arch : poignée plate sans fond custom (le fond du terminal passe
+        // derrière), avec des marges pour ne pas toucher les coins de la fenêtre
+        implicitWidth: 14
+        topPadding: 8
+        bottomPadding: 8
+        leftPadding: 3
+        rightPadding: 3
+        background: Rectangle {
+            color: "transparent"
+        }
+        contentItem: Rectangle {
+            visible: true
+            radius: width / 2
+            color: {
+                const c = scrollbar.Kirigami.Theme.textColor;
+                const a = scrollbar.pressed ? 0.55 : scrollbar.hovered ? 0.45 : 0.3;
+                return Qt.rgba(c.r, c.g, c.b, a);
+            }
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+
         // HACK: The desktop style hides size == 1 even with AlwaysOn. One representable
         // step below 1 still rounds to zero scroll range. Remove when the style honors AlwaysOn.
         size: Math.min(terminal.scrollSize, 1 - Number.EPSILON / 2)
         stepSize: terminal.scrollStepSize
-        policy: root.showScrollBar ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+        policy: root.scrollBarNeeded ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
         interactive: true
 
-        Accessible.ignored: terminal.scrollSize === 1
+        Accessible.ignored: !root.scrollBarNeeded
 
         // Desktop styles also move the bar through arrow/page buttons and
         // middle clicks, without setting ScrollBar.pressed.

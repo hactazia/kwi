@@ -37,6 +37,9 @@ Kirigami.ApplicationWindow {
     minimumHeight: 320
     visible: false
 
+    // custom-arch : barre d'onglets = barre de titre (boutons de fenêtre intégrés).
+    flags: Qt.Window | Qt.FramelessWindowHint
+
     // Keep the surface alpha-capable for runtime opacity changes.
     color: "transparent"
 
@@ -57,6 +60,11 @@ Kirigami.ApplicationWindow {
     readonly property bool historyScrollActionsEnabled: root.terminalActionsEnabled && root.currentSession && root.terminal.activeFocus && !root.currentSession.alternateScreen && !root.terminal.keyboardSelectionMode
     readonly property bool tabBarVisible: !root.appSettings.autoHideTabBar || root.sessionModel.count > 1
     readonly property TerminalSession currentSession: root.sessionModel.currentSession
+    // custom-arch : bande d'onglets couleur normale, distincte du fond du terminal
+    readonly property color tabBarColor: {
+        const c = Qt.lighter(Kirigami.Theme.backgroundColor, 1.35);
+        return Qt.rgba(c.r, c.g, c.b, 1);
+    }
 
     function launchPreset(name: string): void {
         if (root.sessionModel.newSessionWithPreset(name)) {
@@ -67,36 +75,355 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    component NewTabPresetMenu: Controls.Menu {
-        id: presetMenu
+    // custom-arch : menus contextuels natifs (QMenu / style Breeze système)
+    property TerminalSession contextTabSession: null
+    property url contextLinkUrl
 
-        title: KI18n.i18nc("@title:menu", "New Tab with Preset")
+    function menuActionItem(action, overrides) {
+        const item = {
+            text: action.text,
+            icon: action.icon ? action.icon.name : "",
+            shortcut: action.shortcut,
+            enabled: action.enabled,
+            visible: action.visible,
+            checkable: action.checkable,
+            checked: action.checked,
+            action: action
+        };
+        if (overrides) {
+            for (const key in overrides)
+                item[key] = overrides[key];
+        }
+        return item;
+    }
 
-        Instantiator {
-            model: root.terminalPresets.entries
+    function plainMenuItem(id, action, overrides) {
+        const item = {
+            id: id,
+            text: action.text,
+            icon: action.icon ? action.icon.name : "",
+            shortcut: action.shortcut,
+            enabled: action.enabled,
+            visible: action.visible,
+            checkable: action.checkable,
+            checked: action.checked
+        };
+        if (overrides) {
+            for (const key in overrides)
+                item[key] = overrides[key];
+        }
+        return item;
+    }
 
-            delegate: Controls.MenuItem {
-                required property var modelData
-
-                objectName: "launchPreset_" + modelData.name
-                text: modelData.label
-                icon.name: "utilities-terminal"
+    function presetMenuItems() {
+        const items = [];
+        const entries = root.terminalPresets.entries;
+        for (let i = 0; i < entries.length; ++i) {
+            const entry = entries[i];
+            items.push({
+                id: "preset:" + entry.name,
+                text: entry.label,
+                icon: "utilities-terminal",
                 enabled: root.terminalActionsEnabled
+            });
+        }
+        items.push({ separator: true });
+        items.push({
+            id: "presets:manage",
+            text: KI18n.i18nc("@action:inmenu", "Manage Presets…"),
+            icon: "configure",
+            enabled: root.terminalActionsEnabled
+        });
+        return items;
+    }
 
-                onTriggered: root.launchPreset(modelData.name)
+    function webShortcutMenuItems() {
+        const items = [];
+        for (let i = 0; i < webShortcuts.count; ++i) {
+            const provider = webShortcuts.providerAt(i);
+            items.push({ id: "web:" + i, text: provider.name, icon: provider.iconName });
+        }
+        if (webShortcuts.canConfigure) {
+            items.push({ separator: true });
+            items.push({
+                id: "web:configure",
+                text: KI18n.i18nc("@action:inmenu", "Configure Web Shortcuts…"),
+                icon: "configure"
+            });
+        }
+        return items;
+    }
+
+    function applicationMenuItems() {
+        return [
+            menuActionItem(newWindowAction),
+            menuActionItem(newTabAction),
+            { title: KI18n.i18nc("@title:menu", "New Tab with Preset"), items: presetMenuItems() },
+            {
+                title: KI18n.i18nc("@title:menu", "Tabs"),
+                items: [
+                    menuActionItem(renameTabAction),
+                    menuActionItem(nextTabAction),
+                    menuActionItem(previousTabAction),
+                    menuActionItem(lastUsedTabAction),
+                    menuActionItem(searchTabsAction),
+                    { separator: true },
+                    menuActionItem(moveTabLeftAction),
+                    menuActionItem(moveTabRightAction),
+                    menuActionItem(detachTabAction),
+                    menuActionItem(closeTabAction)
+                ]
+            },
+            {
+                title: KI18n.i18nc("@title:menu", "Edit"),
+                items: [
+                    menuActionItem(copyAction),
+                    menuActionItem(pasteAction),
+                    menuActionItem(pasteSelectionAction),
+                    menuActionItem(selectAllAction),
+                    menuActionItem(selectionModeAction),
+                    menuActionItem(readOnlyAction),
+                    { separator: true },
+                    menuActionItem(findAction),
+                    menuActionItem(findNextAction),
+                    menuActionItem(findPreviousAction)
+                ]
+            },
+            {
+                title: KI18n.i18nc("@title:menu", "Output"),
+                items: [
+                    menuActionItem(saveOutputAction),
+                    menuActionItem(clearHistoryAction),
+                    menuActionItem(resetTerminalAction),
+                    { separator: true },
+                    menuActionItem(previousPromptAction),
+                    menuActionItem(nextPromptAction),
+                    menuActionItem(copyCommandOutputAction),
+                    menuActionItem(openDirectoryAction),
+                    menuActionItem(openLinkChooserAction),
+                    { separator: true },
+                    menuActionItem(monitorActivityAction),
+                    menuActionItem(monitorSilenceAction)
+                ]
+            },
+            {
+                title: KI18n.i18nc("@title:menu", "View"),
+                items: [
+                    menuActionItem(zoomInAction),
+                    menuActionItem(zoomOutAction),
+                    menuActionItem(resetZoomAction),
+                    menuActionItem(fullscreenAction),
+                    menuActionItem(autoHideTabBarAction)
+                ]
+            },
+            { separator: true },
+            menuActionItem(settingsAction),
+            menuActionItem(notificationsAction),
+            menuActionItem(aboutAction),
+            menuActionItem(aboutKdeAction),
+            { separator: true },
+            menuActionItem(applicationQuitAction)
+        ];
+    }
+
+    function tabContextMenuItems(session) {
+        const index = session !== null ? root.sessionModel.indexOf(session) : -1;
+        return [
+            plainMenuItem("tab:rename", renameTabAction, { enabled: session !== null }),
+            plainMenuItem("tab:moveLeft", moveTabLeftAction, { enabled: index > 0 }),
+            plainMenuItem("tab:moveRight", moveTabRightAction, { enabled: index >= 0 && index < root.sessionModel.count - 1 }),
+            plainMenuItem("tab:detach", detachTabAction, { enabled: session !== null && root.sessionModel.count > 1 }),
+            { separator: true },
+            plainMenuItem("tab:close", closeTabAction, { enabled: session !== null })
+        ];
+    }
+
+    function terminalContextMenuItems() {
+        const hasLink = root.contextLinkUrl.toString().length > 0;
+        const items = [
+            { id: "link:open", text: KI18n.i18nc("@action", "Open Link"), icon: "document-open", visible: hasLink },
+            { id: "link:copy", text: KI18n.i18nc("@action", "Copy Link"), icon: "edit-copy", visible: hasLink },
+            { separator: true, visible: hasLink },
+            menuActionItem(copyAction),
+            menuActionItem(copyCommandOutputAction),
+            menuActionItem(pasteAction),
+            menuActionItem(selectAllAction),
+            { separator: true },
+            menuActionItem(findAction)
+        ];
+        if (webShortcuts.count > 0) {
+            items.push({
+                title: webShortcuts.title,
+                icon: "preferences-web-browser-shortcuts",
+                items: webShortcutMenuItems()
+            });
+        }
+        items.push({ separator: true });
+        items.push(menuActionItem(openDirectoryAction));
+        items.push({ separator: true, visible: !root.tabBarVisible });
+        items.push(menuActionItem(settingsAction, { visible: !root.tabBarVisible }));
+        return items;
+    }
+
+    function handleMenuAction(id) {
+        if (id.indexOf("preset:") === 0) {
+            root.launchPreset(id.substring(7));
+        } else if (id === "presets:manage") {
+            settingsView.open("presets");
+        } else if (id === "tab:rename") {
+            root.showRename(root.contextTabSession);
+        } else if (id === "tab:moveLeft") {
+            const index = root.sessionModel.indexOf(root.contextTabSession);
+            root.sessionModel.moveSession(index, index - 1);
+        } else if (id === "tab:moveRight") {
+            const index = root.sessionModel.indexOf(root.contextTabSession);
+            root.sessionModel.moveSession(index, index + 1);
+        } else if (id === "tab:detach") {
+            root.sessionModel.detachSession(root.sessionModel.indexOf(root.contextTabSession));
+        } else if (id === "tab:close") {
+            root.sessionModel.closeSession(root.sessionModel.indexOf(root.contextTabSession));
+        } else if (id === "link:open") {
+            root.desktopIntegration.openUrl(root.contextLinkUrl);
+        } else if (id === "link:copy") {
+            root.terminal.copyLink(root.contextLinkUrl);
+        } else if (id === "web:configure") {
+            webShortcuts.configure();
+        } else if (id.indexOf("web:") === 0) {
+            root.desktopIntegration.openUrl(webShortcuts.searchUrl(parseInt(id.substring(4))));
+        }
+    }
+
+    SystemMenu {
+        id: systemMenu
+
+        onTriggered: id => root.handleMenuAction(id)
+    }
+
+    // custom-arch : boutons plats comme les tuiles de la barre des tâches.
+    component FlatToolButton: Controls.ToolButton {
+        id: flatButton
+
+        Kirigami.MnemonicData.enabled: false
+        display: Controls.AbstractButton.IconOnly
+        icon.width: Kirigami.Units.iconSizes.small
+        icon.height: Kirigami.Units.iconSizes.small
+        // custom-arch : bouton carré, icône à 75 % de la taille du bouton.
+        readonly property int buttonSize: Math.round(Kirigami.Units.gridUnit * 1.35)
+        implicitWidth: buttonSize
+        implicitHeight: buttonSize
+        Layout.minimumWidth: buttonSize
+        Layout.minimumHeight: buttonSize
+        Layout.alignment: Qt.AlignVCenter
+
+        // Le style Breeze dessine l'icône dans son fond : on remplace les deux.
+        contentItem: Item {
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                source: flatButton.icon.name.length > 0 ? flatButton.icon.name : flatButton.icon.source
+                color: Kirigami.Theme.textColor
+                width: Math.round(flatButton.buttonSize * 0.75)
+                height: width
             }
-
-            onObjectAdded: (index, object) => presetMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => presetMenu.removeItem(object)
         }
 
-        Controls.MenuSeparator {}
+        background: Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: 6
+            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b,
+                           flatButton.pressed ? 0.17 : flatButton.hovered || flatButton.down ? 0.10 : 0)
+            border.width: 1
+            border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b,
+                                  flatButton.hovered || flatButton.down ? 0.07 : 0)
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+    }
 
-        Controls.MenuItem {
-            text: KI18n.i18nc("@action:inmenu", "Manage Presets…")
-            icon.name: "configure"
+    // custom-arch : pastilles colorées du décor Plasma (icône au survol)
+    component PlasmaWindowButton: Controls.ToolButton {
+        id: plasmaButton
 
-            onTriggered: settingsView.open("presets")
+        property color accent: "#8b8d98"
+        property string glyph: "close"
+
+        Kirigami.MnemonicData.enabled: false
+        display: Controls.AbstractButton.IconOnly
+        readonly property int buttonSize: Math.round(Kirigami.Units.gridUnit * 1.35)
+        implicitWidth: buttonSize
+        implicitHeight: buttonSize
+        Layout.minimumWidth: buttonSize
+        Layout.minimumHeight: buttonSize
+        Layout.alignment: Qt.AlignVCenter
+
+        background: Rectangle {
+            anchors.centerIn: parent
+            width: Math.round(Kirigami.Units.gridUnit * 0.8)
+            height: width
+            radius: width / 2
+            color: {
+                const c = plasmaButton.accent;
+                if (plasmaButton.pressed)
+                    return Qt.hsla(c.hslHue, c.hslSaturation * 0.5, c.hslLightness * 0.92, 1);
+                if (plasmaButton.hovered)
+                    return Qt.hsla(c.hslHue, Math.min(1, c.hslSaturation * 1.35), c.hslLightness * 0.97, 1);
+                return c;
+            }
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+
+        contentItem: Item {
+            Canvas {
+                id: glyphCanvas
+
+                anchors.centerIn: parent
+                // custom-arch : petite icône au centre de la pastille (style Plasma)
+                width: Math.round(plasmaButton.buttonSize * 0.25)
+                height: width
+                opacity: plasmaButton.hovered || plasmaButton.pressed ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 90 } }
+
+                Connections {
+                    target: plasmaButton
+                    function onGlyphChanged() { glyphCanvas.requestPaint(); }
+                }
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                const glyphColor = Kirigami.Theme.backgroundColor;
+                ctx.strokeStyle = Qt.rgba(glyphColor.r, glyphColor.g, glyphColor.b, 1);
+                ctx.lineWidth = Math.max(1.2, width * 0.15);
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                const m = width * 0.12;
+                ctx.beginPath();
+                switch (plasmaButton.glyph) {
+                case "minimize": {
+                    const y = Math.round(height * 0.5);
+                    ctx.moveTo(m, y);
+                    ctx.lineTo(width - m, y);
+                    break;
+                }
+                case "maximize":
+                    ctx.rect(m, m, width - 2 * m, height - 2 * m);
+                    break;
+                case "restore": {
+                    const s = width * 0.55;
+                    ctx.rect(m + width * 0.14, m, s, s);
+                    ctx.rect(m, m + width * 0.14, s, s);
+                    break;
+                }
+                default:
+                    ctx.moveTo(m, m);
+                    ctx.lineTo(width - m, height - m);
+                    ctx.moveTo(width - m, m);
+                    ctx.lineTo(m, height - m);
+                }
+                    ctx.stroke();
+                }
+            }
         }
     }
 
@@ -134,6 +461,14 @@ Kirigami.ApplicationWindow {
 
     function focusTerminal(): void {
         terminal.forceActiveFocus();
+    }
+
+    function toggleMaximized(): void {
+        if (root.visibility === Window.Maximized || root.visibility === Window.FullScreen) {
+            root.showNormal();
+        } else {
+            root.showMaximized();
+        }
     }
 
     function showFind(): void {
@@ -708,7 +1043,7 @@ Kirigami.ApplicationWindow {
         AC.ActionCollection.action: "menu"
         enabled: root.terminalActionsEnabled
 
-        onTriggered: applicationMenu.open()
+        onTriggered: systemMenu.popup(root.applicationMenuItems())
     }
 
     Kirigami.Action {
@@ -988,12 +1323,117 @@ Kirigami.ApplicationWindow {
                 Kirigami.Theme.colorSet: position === Controls.ToolBar.Header ? Kirigami.Theme.Header : Kirigami.Theme.Window
                 Kirigami.Theme.inherit: false
 
-                background: Rectangle {
-                    color: Kirigami.Theme.backgroundColor
+                // custom-arch : bande d'onglets couleur normale avec une découpe
+                // à l'emplacement de l'onglet actif, pour que son fond soit
+                // exactement le même que le terminal (même flou, même opacité).
+                background: Canvas {
+                    id: tabBarSurface
+
+                    Connections {
+                        target: sessionTabs
+                        function onSelectedTabLeftChanged() { tabBarSurface.requestPaint(); }
+                        function onSelectedTabRightChanged() { tabBarSurface.requestPaint(); }
+                        function onXChanged() { tabBarSurface.requestPaint(); }
+                        function onHeightChanged() { tabBarSurface.requestPaint(); }
+                    }
+                    Connections {
+                        target: root
+                        function onTabBarColorChanged() { tabBarSurface.requestPaint(); }
+                    }
+                    Connections {
+                        target: terminalToolBar.contentItem
+                        function onXChanged() { tabBarSurface.requestPaint(); }
+                    }
+
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.fillStyle = root.tabBarColor;
+                        ctx.fillRect(0, 0, width, height);
+
+                        if (!sessionTabs.visible || sessionTabs.selectedTabRight <= sessionTabs.selectedTabLeft)
+                            return;
+
+                        const sideInset = sessionTabs.activeTabSideInset;
+                        const left = terminalToolBar.contentItem.x + sessionTabs.x + sessionTabs.selectedTabLeft + sideInset;
+                        const right = terminalToolBar.contentItem.x + sessionTabs.x + sessionTabs.selectedTabRight - sideInset;
+                        if (right <= left)
+                            return;
+                        const top = sessionTabs.y;
+                        const bottom = top + sessionTabs.height;
+                        const footer = root.appSettings.tabBarPosition === AppSettings.Bottom;
+
+                        ctx.save();
+                        if (footer) {
+                            ctx.translate(0, top + bottom);
+                            ctx.scale(1, -1);
+                        }
+                        ctx.globalCompositeOperation = "destination-out";
+                        ctx.beginPath();
+                        // custom-arch : même forme que l'onglet actif (coins hauts
+                        // arrondis, retrait latéral, marge en haut).
+                        const cutTop = top + sessionTabs.tabTopInset;
+                        const r = Math.min(7, (right - left) / 2);
+                        ctx.moveTo(left, bottom);
+                        ctx.lineTo(left, cutTop + r);
+                        ctx.quadraticCurveTo(left, cutTop, left + r, cutTop);
+                        ctx.lineTo(right - r, cutTop);
+                        ctx.quadraticCurveTo(right, cutTop, right, cutTop + r);
+                        ctx.lineTo(right, bottom);
+                        ctx.closePath();
+                        ctx.fillStyle = "#000000";
+                        ctx.fill();
+                        ctx.restore();
+                    }
+
+                    // Fenêtre sans décoration KWin : glisser la barre déplace la fenêtre
+                    MouseArea {
+                        id: toolbarBackgroundDragArea
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+
+                        property real lastReleaseTime: 0
+                        property bool moveStarted: false
+
+                        onPressed: {
+                            const now = Date.now();
+                            if (lastReleaseTime > 0 && now - lastReleaseTime < 450) {
+                                lastReleaseTime = 0;
+                                moveTimer.stop();
+                                root.toggleMaximized();
+                                return;
+                            }
+                            moveStarted = false;
+                            moveTimer.restart();
+                        }
+                        onReleased: {
+                            moveTimer.stop();
+                            if (!moveStarted)
+                                lastReleaseTime = Date.now();
+                            moveStarted = false;
+                        }
+                        onCanceled: {
+                            moveTimer.stop();
+                            moveStarted = false;
+                        }
+
+                        Timer {
+                            id: moveTimer
+                            interval: 120
+                            repeat: false
+                            onTriggered: {
+                                toolbarBackgroundDragArea.moveStarted = true;
+                                root.startSystemMove();
+                            }
+                        }
+                    }
                 }
 
                 Item {
                     id: tabFrame
+                    visible: false
 
                     objectName: "terminalTabFrame"
                     parent: terminalToolBar
@@ -1024,11 +1464,63 @@ Kirigami.ApplicationWindow {
 
                 contentItem: RowLayout {
                     objectName: "terminalToolBarContents"
-                    spacing: Kirigami.Units.smallSpacing / 2
+                    // custom-arch : même écart que celui entre les onglets
+                    spacing: Kirigami.Units.smallSpacing
 
-                    Controls.ToolButton {
+                    TerminalTabs {
+                        id: sessionTabs
+
+                        // custom-arch : largeur ajustée au contenu, pour placer le
+                        // bouton « + » juste après le dernier onglet ; en cas de
+                        // débordement la largeur est bornée à la place disponible
+                        // (le reste est absorbé par l'espace vide à droite).
+                        Layout.fillWidth: false
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: Math.min(sessionTabs.naturalWidth,
+                            Math.max(sessionTabs.tabMinWidth,
+                                terminalToolBar.width
+                                - terminalToolBar.leftPadding
+                                - terminalToolBar.rightPadding
+                                - Math.round(Kirigami.Units.gridUnit * 1.35)
+                                    * (2 + (windowButtons.visible ? 3 : 0) + (presetMenuButton.visible ? 1 : 0))
+                                - (presetMenuButton.visible ? 5 : 4) * Kirigami.Units.smallSpacing
+                                - Kirigami.Units.smallSpacing))
+                        Layout.fillHeight: true
+                        enabled: root.terminalActionsEnabled
+                        sessions: root.sessionModel
+                        dragController: root.tabDragController
+                        position: root.appSettings.tabBarPosition === AppSettings.Bottom ? Controls.TabBar.Footer : Controls.TabBar.Header
+                        outerPadding: 0
+                        barColor: root.tabBarColor
+                        terminalColor: root.terminal ? root.terminal.backgroundColor : Kirigami.Theme.backgroundColor
+                        terminalOpacity: root.appSettings.backgroundOpacity
+                        showStatusIcons: root.appSettings.showTabStatusIcons
+
+                        onWindowDragRequested: root.startSystemMove()
+                        onWindowToggleMaximizeRequested: root.toggleMaximized()
+                        onNewTabRequested: newTabAction.trigger()
+                        onActivated: index => {
+                            root.sessionModel.currentIndex = index;
+                            root.focusTerminal();
+                        }
+
+                        onContextRequested: session => {
+                            root.contextTabSession = session;
+                            systemMenu.popup(root.tabContextMenuItems(session));
+                        }
+
+                        onRenameRequested: index => {
+                            root.sessionModel.currentIndex = index;
+                            root.showRename(root.currentSession);
+                        }
+                    }
+
+                    // custom-arch : bouton « + » placé après le dernier onglet
+                    FlatToolButton {
                         action: newTabAction
                         objectName: "newTabButton"
+                        // custom-arch : même écart visuel que celui entre deux onglets
+                        Layout.leftMargin: -Kirigami.Units.smallSpacing / 2
 
                         // Terminal Alt keys are reserved for explicitly configured shortcuts.
                         Kirigami.MnemonicData.enabled: false
@@ -1038,9 +1530,15 @@ Kirigami.ApplicationWindow {
                         Controls.ToolTip.text: newTabAction.text + (newTabAction.shortcut ? " (" + newTabAction.shortcut + ")" : "")
                         Controls.ToolTip.visible: hovered
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: systemMenu.popup(root.presetMenuItems())
+                        }
                     }
 
-                    Controls.ToolButton {
+                    FlatToolButton {
                         id: presetMenuButton
 
                         objectName: "newTabPresetButton"
@@ -1054,58 +1552,65 @@ Kirigami.ApplicationWindow {
                         display: Controls.AbstractButton.IconOnly
                         Kirigami.MnemonicData.enabled: false
 
-                        down: pressed || presetMenu.visible
-                        onClicked: presetMenu.open()
+                        down: pressed || systemMenu.open
+                        onClicked: systemMenu.popup(root.presetMenuItems())
 
                         Controls.ToolTip.text: text
-                        Controls.ToolTip.visible: (hovered || activeFocus) && !presetMenu.visible
+                        Controls.ToolTip.visible: (hovered || activeFocus) && !systemMenu.open
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-
-                        NewTabPresetMenu {
-                            id: presetMenu
-
-                            modal: true
-                            dim: false
-
-                            objectName: "newTabPresetMenu"
-                            y: root.appSettings.tabBarPosition === AppSettings.Bottom ? -height : presetMenuButton.height
-                        }
                     }
 
-                    TerminalTabs {
-                        id: sessionTabs
+                    // custom-arch : espace libre de l'en-tête : glisser déplace la
+                    // fenêtre, double-clic bascule maximisé / restauré.
+                    MouseArea {
+                        id: headerSpacerDragArea
 
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 0
                         Layout.fillHeight: true
-                        enabled: root.terminalActionsEnabled
-                        sessions: root.sessionModel
-                        dragController: root.tabDragController
-                        position: root.appSettings.tabBarPosition === AppSettings.Bottom ? Controls.TabBar.Footer : Controls.TabBar.Header
-                        outerPadding: root.visibility === Window.FullScreen ? 0 : tabFrame.height
-                        showStatusIcons: root.appSettings.showTabStatusIcons
+                        acceptedButtons: Qt.LeftButton
 
-                        onNewTabRequested: newTabAction.trigger()
-                        onActivated: index => {
-                            root.sessionModel.currentIndex = index;
-                            root.focusTerminal();
+                        property real lastReleaseTime: 0
+                        property bool moveStarted: false
+
+                        onPressed: {
+                            const now = Date.now();
+                            if (lastReleaseTime > 0 && now - lastReleaseTime < 450) {
+                                lastReleaseTime = 0;
+                                spacerMoveTimer.stop();
+                                root.toggleMaximized();
+                                return;
+                            }
+                            moveStarted = false;
+                            spacerMoveTimer.restart();
+                        }
+                        onReleased: {
+                            spacerMoveTimer.stop();
+                            if (!moveStarted)
+                                lastReleaseTime = Date.now();
+                            moveStarted = false;
+                        }
+                        onCanceled: {
+                            spacerMoveTimer.stop();
+                            moveStarted = false;
                         }
 
-                        onContextRequested: session => {
-                            tabMenu.targetSession = session;
-                            tabMenu.popup();
-                        }
-
-                        onRenameRequested: index => {
-                            root.sessionModel.currentIndex = index;
-                            root.showRename(root.currentSession);
+                        Timer {
+                            id: spacerMoveTimer
+                            interval: 120
+                            repeat: false
+                            onTriggered: {
+                                headerSpacerDragArea.moveStarted = true;
+                                root.startSystemMove();
+                            }
                         }
                     }
 
-                    Controls.ToolButton {
+                    FlatToolButton {
                         id: menuButton
 
                         objectName: "applicationMenuButton"
+                        // custom-arch : au moins 2× l'écart entre onglets avec les boutons fenêtre
+                        Layout.rightMargin: Kirigami.Units.smallSpacing
                         focusPolicy: Qt.TabFocus
                         Kirigami.MnemonicData.enabled: false
                         icon.name: "application-menu"
@@ -1114,211 +1619,54 @@ Kirigami.ApplicationWindow {
                         icon.width: Kirigami.Units.iconSizes.small
                         icon.height: Kirigami.Units.iconSizes.small
 
-                        down: pressed || applicationMenu.visible
-                        onClicked: applicationMenu.open()
+                        down: pressed || systemMenu.open
+                        onClicked: systemMenu.popup(root.applicationMenuItems())
 
                         Controls.ToolTip.text: menuAction.text + (menuAction.shortcut ? " (" + menuAction.shortcut + ")" : "")
-                        Controls.ToolTip.visible: (hovered || activeFocus) && !applicationMenu.visible
+                        Controls.ToolTip.visible: (hovered || activeFocus) && !systemMenu.open
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    }
 
-                        Controls.Menu {
-                            id: applicationMenu
+                    // custom-arch : boutons de fenêtre sur la même ligne que les onglets
+                    RowLayout {
+                        id: windowButtons
+                        spacing: 0
+                        visible: root.visibility !== Window.FullScreen
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.minimumWidth: implicitWidth
+                        Layout.minimumHeight: implicitHeight
 
-                            objectName: "applicationMenu"
-                            y: root.appSettings.tabBarPosition === AppSettings.Bottom ? -height : menuButton.height
+                        PlasmaWindowButton {
+                            objectName: "minimizeWindowButton"
+                            glyph: "minimize"
+                            accent: "#f5a623"
+                            text: KI18n.i18nc("@action:button", "Minimize")
+                            Controls.ToolTip.text: text
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: root.showMinimized()
+                        }
 
-                            modal: true
-                            dim: false
+                        PlasmaWindowButton {
+                            objectName: "maximizeWindowButton"
+                            glyph: root.visibility === Window.Maximized || root.visibility === Window.FullScreen ? "restore" : "maximize"
+                            accent: "#30a46c"
+                            text: root.visibility === Window.Maximized || root.visibility === Window.FullScreen ? KI18n.i18nc("@action:button", "Restore") : KI18n.i18nc("@action:button", "Maximize")
+                            Controls.ToolTip.text: text
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: root.toggleMaximized()
+                        }
 
-                            Controls.MenuItem {
-                                action: newWindowAction
-                            }
-
-                            Controls.MenuItem {
-                                action: newTabAction
-                            }
-
-                            NewTabPresetMenu {}
-
-                            Controls.Menu {
-                                title: KI18n.i18nc("@title:menu", "Tabs")
-
-                                Controls.MenuItem {
-                                    action: renameTabAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: nextTabAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: previousTabAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: lastUsedTabAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: searchTabsAction
-                                }
-
-                                Controls.MenuSeparator {}
-
-                                Controls.MenuItem {
-                                    action: moveTabLeftAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: moveTabRightAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: detachTabAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: closeTabAction
-                                }
-                            }
-
-                            Controls.Menu {
-                                title: KI18n.i18nc("@title:menu", "Edit")
-
-                                Controls.MenuItem {
-                                    action: copyAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: pasteAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: pasteSelectionAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: selectAllAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: selectionModeAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: readOnlyAction
-                                }
-
-                                Controls.MenuSeparator {}
-
-                                Controls.MenuItem {
-                                    action: findAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: findNextAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: findPreviousAction
-                                }
-                            }
-
-                            Controls.Menu {
-                                title: KI18n.i18nc("@title:menu", "Output")
-
-                                Controls.MenuItem {
-                                    action: saveOutputAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: clearHistoryAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: resetTerminalAction
-                                }
-
-                                Controls.MenuSeparator {}
-
-                                Controls.MenuItem {
-                                    action: previousPromptAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: nextPromptAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: copyCommandOutputAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: openDirectoryAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: openLinkChooserAction
-                                }
-
-                                Controls.MenuSeparator {}
-
-                                Controls.MenuItem {
-                                    action: monitorActivityAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: monitorSilenceAction
-                                }
-                            }
-
-                            Controls.Menu {
-                                title: KI18n.i18nc("@title:menu", "View")
-
-                                Controls.MenuItem {
-                                    action: zoomInAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: zoomOutAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: resetZoomAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: fullscreenAction
-                                }
-
-                                Controls.MenuItem {
-                                    action: autoHideTabBarAction
-                                }
-                            }
-
-                            Controls.MenuSeparator {}
-
-                            Controls.MenuItem {
-                                action: settingsAction
-                            }
-
-                            Controls.MenuItem {
-                                action: notificationsAction
-                            }
-
-                            Controls.MenuItem {
-                                action: aboutAction
-                            }
-
-                            Controls.MenuItem {
-                                action: aboutKdeAction
-                            }
-
-                            Controls.MenuSeparator {}
-
-                            Controls.MenuItem {
-                                action: applicationQuitAction
-                            }
+                        PlasmaWindowButton {
+                            objectName: "closeWindowButton"
+                            glyph: "close"
+                            accent: "#e5484d"
+                            text: KI18n.i18nc("@action:button", "Close")
+                            Controls.ToolTip.text: text
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: root.close()
                         }
                     }
                 }
@@ -1393,100 +1741,92 @@ Kirigami.ApplicationWindow {
                 }
 
                 onContextMenuRequested: position => {
-                    terminalMenu.linkUrl = terminal.hoveredLink;
+                    root.contextLinkUrl = terminal.hoveredLink;
                     webShortcuts.refresh(terminal.selectedText);
-                    terminalMenu.popup(terminal, position.x, position.y);
+                    systemMenu.popup(root.terminalContextMenuItems());
                 }
 
                 onLinkActivated: url => root.desktopIntegration.openUrl(url)
                 Component.onCompleted: Qt.callLater(root.focusTerminal)
 
-                Controls.Menu {
-                    id: terminalMenu
+                WebShortcutModel {
+                    id: webShortcuts
 
-                    objectName: "terminalContextMenu"
-                    modal: true
-                    dim: false
-                    property url linkUrl
+                    onConfigurationError: message => root.showPassiveNotification(TextFormatting.plainTextToHtml(message))
+                }
+            }
 
-                    WebShortcutModel {
-                        id: webShortcuts
+            // custom-arch : fenêtre sans décoration KWin, redimensionnement par les bords
+            Item {
+                id: windowResizeHandles
 
-                        onConfigurationError: message => root.showPassiveNotification(TextFormatting.plainTextToHtml(message))
-                    }
+                anchors.fill: parent
+                z: 100
+                visible: root.visibility !== Window.Maximized && root.visibility !== Window.FullScreen
 
-                    Controls.MenuItem {
-                        text: KI18n.i18nc("@action", "Open Link")
-                        icon.name: "document-open"
-                        visible: terminalMenu.linkUrl.toString().length > 0
-
-                        onTriggered: root.desktopIntegration.openUrl(terminalMenu.linkUrl)
-                    }
-
-                    Controls.MenuItem {
-                        text: KI18n.i18nc("@action", "Copy Link")
-                        icon.name: "edit-copy"
-                        visible: terminalMenu.linkUrl.toString().length > 0
-
-                        onTriggered: root.terminal.copyLink(terminalMenu.linkUrl)
-                    }
-
-                    Controls.MenuSeparator {
-                        visible: terminalMenu.linkUrl.toString().length > 0
-                    }
-
-                    Controls.MenuItem {
-                        action: copyAction
-                    }
-
-                    Controls.MenuItem {
-                        action: copyCommandOutputAction
-                    }
-
-                    Controls.MenuItem {
-                        action: pasteAction
-                    }
-
-                    Controls.MenuItem {
-                        action: selectAllAction
-                    }
-
-                    Controls.MenuSeparator {}
-
-                    Controls.MenuItem {
-                        action: findAction
-                    }
-
-                    Instantiator {
-                        model: webShortcuts.count > 0 ? 1 : 0
-
-                        delegate: WebShortcutMenu {
-                            providers: webShortcuts
-
-                            onUrlRequested: url => root.desktopIntegration.openUrl(url)
-                        }
-
-                        onObjectAdded: (index, object) => terminalMenu.insertMenu(terminalMenu.count - 4, object)
-                        onObjectRemoved: (index, object) => terminalMenu.removeMenu(object)
-                    }
-
-                    Controls.MenuSeparator {}
-
-                    Controls.MenuItem {
-                        action: openDirectoryAction
-                    }
-
-                    Controls.MenuSeparator {
-                        visible: configureMenuItem.visible
-                    }
-
-                    Controls.MenuItem {
-                        id: configureMenuItem
-
-                        objectName: "contextConfigureAction"
-                        action: settingsAction
-                        visible: !root.tabBarVisible
-                    }
+                MouseArea {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: 4
+                    cursorShape: Qt.SizeHorCursor
+                    onPressed: root.startSystemResize(Qt.LeftEdge)
+                }
+                MouseArea {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: 4
+                    cursorShape: Qt.SizeHorCursor
+                    onPressed: root.startSystemResize(Qt.RightEdge)
+                }
+                MouseArea {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 4
+                    cursorShape: Qt.SizeVerCursor
+                    onPressed: root.startSystemResize(Qt.TopEdge)
+                }
+                MouseArea {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 4
+                    cursorShape: Qt.SizeVerCursor
+                    onPressed: root.startSystemResize(Qt.BottomEdge)
+                }
+                MouseArea {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    width: 8
+                    height: 8
+                    cursorShape: Qt.SizeFDiagCursor
+                    onPressed: root.startSystemResize(Qt.LeftEdge | Qt.TopEdge)
+                }
+                MouseArea {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    width: 8
+                    height: 8
+                    cursorShape: Qt.SizeBDiagCursor
+                    onPressed: root.startSystemResize(Qt.RightEdge | Qt.TopEdge)
+                }
+                MouseArea {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    width: 8
+                    height: 8
+                    cursorShape: Qt.SizeBDiagCursor
+                    onPressed: root.startSystemResize(Qt.LeftEdge | Qt.BottomEdge)
+                }
+                MouseArea {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: 8
+                    height: 8
+                    cursorShape: Qt.SizeFDiagCursor
+                    onPressed: root.startSystemResize(Qt.RightEdge | Qt.BottomEdge)
                 }
             }
         }
@@ -1668,72 +2008,6 @@ Kirigami.ApplicationWindow {
             pasteContent = "";
             targetSession = null;
             root.focusTerminal();
-        }
-    }
-
-    Controls.Menu {
-        id: tabMenu
-
-        objectName: "tabContextMenu"
-        property TerminalSession targetSession: null
-
-        function targetIndex(): int {
-            return root.sessionModel.indexOf(targetSession);
-        }
-
-        onAboutToShow: {
-            const index = targetIndex();
-            contextMoveLeft.enabled = index > 0;
-            contextMoveRight.enabled = index >= 0 && index < root.sessionModel.count - 1;
-        }
-
-        Controls.MenuItem {
-            objectName: "tabContextRename"
-            text: renameTabAction.text
-            icon.name: renameTabAction.icon.name
-            enabled: tabMenu.targetSession !== null
-
-            onTriggered: root.showRename(tabMenu.targetSession)
-        }
-
-        Controls.MenuItem {
-            id: contextMoveLeft
-
-            objectName: "tabContextMoveLeft"
-            text: moveTabLeftAction.text
-            icon.name: moveTabLeftAction.icon.name
-
-            onTriggered: root.sessionModel.moveSession(tabMenu.targetIndex(), tabMenu.targetIndex() - 1)
-        }
-
-        Controls.MenuItem {
-            id: contextMoveRight
-
-            objectName: "tabContextMoveRight"
-            text: moveTabRightAction.text
-            icon.name: moveTabRightAction.icon.name
-
-            onTriggered: root.sessionModel.moveSession(tabMenu.targetIndex(), tabMenu.targetIndex() + 1)
-        }
-
-        Controls.MenuItem {
-            objectName: "tabContextDetach"
-            text: detachTabAction.text
-            icon.name: detachTabAction.icon.name
-            enabled: tabMenu.targetSession !== null && root.sessionModel.count > 1
-
-            onTriggered: root.sessionModel.detachSession(tabMenu.targetIndex())
-        }
-
-        Controls.MenuSeparator {}
-
-        Controls.MenuItem {
-            objectName: "tabContextClose"
-            text: closeTabAction.text
-            icon.name: closeTabAction.icon.name
-            enabled: tabMenu.targetSession !== null
-
-            onTriggered: root.sessionModel.closeSession(tabMenu.targetIndex())
         }
     }
 

@@ -24,6 +24,7 @@ class TerminalSession final : public Session
     QML_UNCREATABLE("Sessions are owned by their session model.")
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(QString iconName READ iconName NOTIFY iconNameChanged)
+    Q_PROPERTY(QString applicationIconName READ applicationIconName NOTIFY applicationIconNameChanged)
     Q_PROPERTY(Kwi::TerminalSettings *settings READ settings CONSTANT)
     Q_PROPERTY(QString currentPresetName READ currentPresetName WRITE setCurrentPreset NOTIFY currentPresetChanged)
     Q_PROPERTY(QString customTitle READ customTitle WRITE setCustomTitle NOTIFY titleChanged)
@@ -40,6 +41,7 @@ public:
     bool setCurrentPreset(const QString &name);
     [[nodiscard]] QString title() const;
     [[nodiscard]] QString iconName() const;
+    [[nodiscard]] QString applicationIconName() const;
     [[nodiscard]] QString customTitle() const;
     void setCustomTitle(const QString &newTitle);
     [[nodiscard]] bool attention() const;
@@ -52,6 +54,7 @@ public:
 Q_SIGNALS:
     void titleChanged();
     void iconNameChanged();
+    void applicationIconNameChanged();
     void attentionChanged();
     void unreadOutputChanged();
     void currentPresetChanged();
