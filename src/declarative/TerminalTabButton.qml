@@ -242,6 +242,7 @@ Controls.TabButton {
             Layout.alignment: Qt.AlignVCenter
             selected: control.checked
             tabHovered: control.hovered
+            textColor: control.titleColor
             // Match QTabBar by leaving keyboard access to the Close Tab action.
             focusPolicy: Qt.NoFocus
 

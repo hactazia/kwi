@@ -14,6 +14,9 @@ T.ToolButton {
     property bool selected: false
     // custom-arch : l'onglet parent est survolé
     property bool tabHovered: false
+    // custom-arch : couleur de la croix au repos (texte de l'onglet : texte du
+    // terminal sur l'onglet actif, texte du thème ailleurs)
+    property color textColor: Kirigami.Theme.textColor
     // custom-arch : couleurs du système (pas celles du terminal)
     Kirigami.Theme.inherit: false
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
@@ -35,7 +38,9 @@ T.ToolButton {
         Kirigami.Icon {
             anchors.centerIn: parent
             source: "window-close"
-            color: Kirigami.Theme.backgroundColor
+            // custom-arch : sur la pastille rouge, la couleur du fond de
+            // fenêtre système ; au repos, celle du texte de l'onglet
+            color: control.hovered || control.down ? Kirigami.Theme.backgroundColor : control.textColor
             // custom-arch : croix cachée sur un onglet inactif non survolé
             opacity: control.selected || control.tabHovered || control.hovered ? 1 : 0
             width: Math.round(Kirigami.Units.iconSizes.small * 0.75)
