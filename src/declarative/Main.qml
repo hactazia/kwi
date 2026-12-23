@@ -345,6 +345,10 @@ Kirigami.ApplicationWindow {
 
         property color accent: "#8b8d98"
         property string glyph: "close"
+        // custom-arch : couleur du symbole = fond de fenêtre système (blanc en
+        // thème clair, noir en thème sombre) ; relue à chaque changement de thème
+        readonly property color glyphColor: Kirigami.Theme.backgroundColor
+        onGlyphColorChanged: glyphCanvas.requestPaint()
 
         Kirigami.MnemonicData.enabled: false
         display: Controls.AbstractButton.IconOnly
@@ -392,7 +396,7 @@ Kirigami.ApplicationWindow {
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.clearRect(0, 0, width, height);
-                const glyphColor = Kirigami.Theme.backgroundColor;
+                const glyphColor = plasmaButton.glyphColor;
                 ctx.strokeStyle = Qt.rgba(glyphColor.r, glyphColor.g, glyphColor.b, 1);
                 ctx.lineWidth = Math.max(1.2, width * 0.15);
                 ctx.lineCap = "round";

@@ -5,13 +5,18 @@ import QtQuick
 import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
 
-// custom-arch : croix d'onglet visible (couleur du texte), pastille blanche au survol.
+// custom-arch : croix d'onglet — pastille rouge au survol, croix à 75 %
+// dans la couleur du fond de fenêtre système (blanche en thème clair, noire en
+// thème sombre), visible sur l'onglet actif ou quand l'onglet est survolé.
 T.ToolButton {
     id: control
 
     property bool selected: false
-    // custom-arch : couleur de la croix au repos (celle du texte de l'onglet)
-    property color textColor: Kirigami.Theme.textColor
+    // custom-arch : l'onglet parent est survolé
+    property bool tabHovered: false
+    // custom-arch : couleurs du système (pas celles du terminal)
+    Kirigami.Theme.inherit: false
+    Kirigami.Theme.colorSet: Kirigami.Theme.Window
 
     implicitWidth: Kirigami.Units.iconSizes.small
     implicitHeight: implicitWidth
@@ -21,7 +26,8 @@ T.ToolButton {
     background: Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: control.down ? "#e6e6e6" : control.hovered ? "#ffffff" : "transparent"
+        // custom-arch : rouge au survol, comme la décoration et Firefox
+        color: control.down ? "#b96b6e" : control.hovered ? "#e5484d" : "transparent"
         Behavior on color { ColorAnimation { duration: 100 } }
     }
 
@@ -29,12 +35,12 @@ T.ToolButton {
         Kirigami.Icon {
             anchors.centerIn: parent
             source: "window-close"
-            // custom-arch : croix toujours visible, sombre sur la pastille blanche
-            color: control.hovered || control.down ? Qt.rgba(0, 0, 0, 0.85) : control.textColor
-            opacity: 1
+            color: Kirigami.Theme.backgroundColor
+            // custom-arch : croix cachée sur un onglet inactif non survolé
+            opacity: control.selected || control.tabHovered || control.hovered ? 1 : 0
             width: Math.round(Kirigami.Units.iconSizes.small * 0.75)
             height: width
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on opacity { NumberAnimation { duration: 90 } }
         }
     }
 }
