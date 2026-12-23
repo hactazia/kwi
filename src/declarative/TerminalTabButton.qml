@@ -23,7 +23,11 @@ Controls.TabButton {
     property bool dragging: false
     // custom-arch : couleur du terminal pour l'onglet actif
     property color terminalColor: "black"
+    // custom-arch : couleur du texte du terminal (texte de l'onglet actif)
+    property color terminalForeground: Kirigami.Theme.textColor
     property real terminalOpacity: 1
+    // custom-arch : texte du terminal sur l'onglet actif, texte du thème sinon
+    readonly property color titleColor: control.checked ? control.terminalForeground : Kirigami.Theme.textColor
     // custom-arch : retrait haut/bas des onglets (façon barre des tâches)
     property real tabTopInset: 4
     property real tabBottomInset: 4
@@ -207,6 +211,7 @@ Controls.TabButton {
             Layout.fillWidth: true
             text: control.session.title
             font: control.font
+            color: control.titleColor
             textFormat: Text.PlainText
             elide: Text.ElideRight
             // custom-arch : pas de "…" seul, on passe en icône seule.
@@ -221,7 +226,7 @@ Controls.TabButton {
                     // to let the color schemes get away with this, but it's pragmatic for
                     // now. On the back of Union theming, we may revisit tab button theming
                     // later on and perhaps move toward background effects.
-                    titleLabel.color: Qt.tint(titleLabel.Kirigami.Theme.textColor, Qt.alpha(titleLabel.Kirigami.Theme.activeTextColor, 0.5))
+                    titleLabel.color: Qt.tint(control.titleColor, Qt.alpha(titleLabel.Kirigami.Theme.activeTextColor, 0.5))
                 }
             }
         }
@@ -236,6 +241,7 @@ Controls.TabButton {
 
             Layout.alignment: Qt.AlignVCenter
             selected: control.checked
+            textColor: control.titleColor
             // Match QTabBar by leaving keyboard access to the Close Tab action.
             focusPolicy: Qt.NoFocus
 

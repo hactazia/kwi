@@ -1493,6 +1493,7 @@ Kirigami.ApplicationWindow {
                         outerPadding: 0
                         barColor: root.tabBarColor
                         terminalColor: root.terminal ? root.terminal.backgroundColor : Kirigami.Theme.backgroundColor
+                        terminalForeground: root.terminal ? root.terminal.foregroundColor : Kirigami.Theme.textColor
                         terminalOpacity: root.appSettings.backgroundOpacity
                         showStatusIcons: root.appSettings.showTabStatusIcons
 

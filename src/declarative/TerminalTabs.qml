@@ -20,6 +20,7 @@ RowLayout {
     property bool showStatusIcons: true
     property color barColor: Kirigami.Theme.backgroundColor
     property color terminalColor: "black"
+    property color terminalForeground: Kirigami.Theme.textColor
     property real terminalOpacity: 1
     // custom-arch : retrait haut/bas des onglets (façon barre des tâches)
     property real tabTopInset: 4
@@ -330,6 +331,7 @@ RowLayout {
                 height: tabBar.availableHeight
                 showStatusIcons: root.showStatusIcons
                 terminalColor: root.terminalColor
+                terminalForeground: root.terminalForeground
                 terminalOpacity: root.terminalOpacity
                 tabTopInset: root.tabTopInset
                 tabBottomInset: root.tabBottomInset

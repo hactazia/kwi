@@ -5,11 +5,13 @@ import QtQuick
 import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
 
-// custom-arch : croix d'onglet visible, survol rouge façon Windows Terminal.
+// custom-arch : croix d'onglet visible (couleur du texte), pastille blanche au survol.
 T.ToolButton {
     id: control
 
     property bool selected: false
+    // custom-arch : couleur de la croix au repos (celle du texte de l'onglet)
+    property color textColor: Kirigami.Theme.textColor
 
     implicitWidth: Kirigami.Units.iconSizes.small
     implicitHeight: implicitWidth
@@ -19,7 +21,7 @@ T.ToolButton {
     background: Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: control.down ? "#a32216" : control.hovered ? "#c42b1c" : "transparent"
+        color: control.down ? "#e6e6e6" : control.hovered ? "#ffffff" : "transparent"
         Behavior on color { ColorAnimation { duration: 100 } }
     }
 
@@ -27,11 +29,12 @@ T.ToolButton {
         Kirigami.Icon {
             anchors.centerIn: parent
             source: "window-close"
-            color: control.hovered || control.down ? "#ffffff" : Kirigami.Theme.textColor
-            opacity: control.hovered || control.down ? 1 : 0.7
+            // custom-arch : croix toujours visible, sombre sur la pastille blanche
+            color: control.hovered || control.down ? Qt.rgba(0, 0, 0, 0.85) : control.textColor
+            opacity: 1
             width: Math.round(Kirigami.Units.iconSizes.small * 0.75)
             height: width
-            Behavior on opacity { NumberAnimation { duration: 90 } }
+            Behavior on color { ColorAnimation { duration: 100 } }
         }
     }
 }
