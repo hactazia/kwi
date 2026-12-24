@@ -239,8 +239,8 @@ Controls.TabButton {
                 SequentialAnimation {
                     running: stateDot.working
                     loops: Animation.Infinite
-                    NumberAnimation { target: stateDot; property: "opacity"; from: 1; to: 0.25; duration: 900 }
-                    NumberAnimation { target: stateDot; property: "opacity"; from: 0.25; to: 1; duration: 900 }
+                    NumberAnimation { target: stateDot; property: "opacity"; from: 1; to: 0.75; duration: 1600 }
+                    NumberAnimation { target: stateDot; property: "opacity"; from: 0.75; to: 1; duration: 1600 }
                     onStopped: stateDot.opacity = 1
                 }
             }
@@ -258,19 +258,6 @@ Controls.TabButton {
             elide: Text.ElideRight
             // custom-arch : pas de "…" seul, on passe en icône seule.
             opacity: titleLabel.width >= control.minTitleWidth ? 1 : 0
-
-            states: State {
-                when: control.session.hasUnreadOutput
-                PropertyChanges {
-                    // HACK: Use a 50/50 blend of normal and active text colors. This works
-                    // around many (especially light) color schemes not providing pleasing
-                    // contrast between `activeTextColor` and the background. It's not great
-                    // to let the color schemes get away with this, but it's pragmatic for
-                    // now. On the back of Union theming, we may revisit tab button theming
-                    // later on and perhaps move toward background effects.
-                    titleLabel.color: Qt.tint(control.titleColor, Qt.alpha(titleLabel.Kirigami.Theme.activeTextColor, 0.5))
-                }
-            }
         }
 
         TabCloseButton {
