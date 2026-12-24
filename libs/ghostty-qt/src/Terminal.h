@@ -212,6 +212,7 @@ Q_SIGNALS:
     void titleChanged(const QString &title);
     void workingDirectoryChanged();
     void bell();
+    void commandFinished(bool hasExitCode, int exitCode);
     void frameChanged();
     void geometryChanged();
     void errorOccurred(GhosttyQt::Terminal::Error error);

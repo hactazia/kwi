@@ -210,33 +210,37 @@ Controls.TabButton {
             }
 
             // custom-arch : pastille d'état, en bas à droite de l'icône du programme.
-            //  - commande en cours  : point bleu qui clignote (même onglet inactif)
-            //  - commande terminée  : point bleu fixe tant que l'onglet n'est pas
-            //    réactivé (session.attention, remis à zéro au focus)
+            //  - commande en cours      : pastille grise qui clignote lentement
+            //  - commande réussie       : pastille bleue fixe tant que l'onglet
+            //    n'est pas réactivé (session.attention, remis à zéro au focus)
+            //  - commande en échec      : pastille rouge fixe (code de sortie non nul)
             Rectangle {
                 id: stateDot
 
                 objectName: "terminalTabDot" + control.index
                 readonly property bool working: control.session.busy
                 readonly property bool done: control.session.attention && !control.checked
+                readonly property bool failed: control.session.lastCommandExitCode !== 0
 
                 visible: working || done
-                width: Math.round(Kirigami.Units.iconSizes.small / 2.2)
+                width: Math.round(Kirigami.Units.iconSizes.small / 1.6)
                 height: width
                 radius: width / 2
-                color: Kirigami.Theme.highlightColor
+                color: working ? Kirigami.Theme.disabledTextColor
+                               : failed ? Kirigami.Theme.negativeTextColor
+                                        : Kirigami.Theme.highlightColor
                 border.width: 1
                 border.color: control.checked ? control.terminalColor : Kirigami.Theme.backgroundColor
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.rightMargin: -1
-                anchors.bottomMargin: -1
+                anchors.rightMargin: -2
+                anchors.bottomMargin: -2
 
                 SequentialAnimation {
                     running: stateDot.working
                     loops: Animation.Infinite
-                    NumberAnimation { target: stateDot; property: "opacity"; from: 1; to: 0.2; duration: 400 }
-                    NumberAnimation { target: stateDot; property: "opacity"; from: 0.2; to: 1; duration: 400 }
+                    NumberAnimation { target: stateDot; property: "opacity"; from: 1; to: 0.25; duration: 900 }
+                    NumberAnimation { target: stateDot; property: "opacity"; from: 0.25; to: 1; duration: 900 }
                     onStopped: stateDot.opacity = 1
                 }
             }

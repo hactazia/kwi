@@ -852,6 +852,12 @@ Terminal::Terminal(int columns, int rows, qint64 scrollbackLines, QObject *paren
         Q_EMIT static_cast<Private *>(data)->q->workingDirectoryChanged();
     });
 
+    setCallback(GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, [](GhosttyTerminal, void *data, const GhosttyTerminalSemanticPrompt *event) {
+        if (event && event->kind == GHOSTTY_SEMANTIC_PROMPT_COMMAND_END) {
+            Q_EMIT static_cast<Private *>(data)->q->commandFinished(event->has_exit_code, event->exit_code);
+        }
+    });
+
     setCallback(GHOSTTY_TERMINAL_OPT_SIZE, [](GhosttyTerminal, void *data, GhosttySizeReportSize *size) -> bool {
         const auto *d = static_cast<Private *>(data);
         *size = {quint16(d->rows), quint16(d->columns), quint32(d->cellPixels.width()), quint32(d->cellPixels.height())};

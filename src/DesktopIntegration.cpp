@@ -88,6 +88,17 @@ void DesktopIntegration::watchSession(TerminalSession *session)
                i18n("Terminal Silence"),
                i18np("No output in %2 for %1 second", "No output in %2 for %1 seconds", session->silenceSeconds(), session->title()));
     });
+
+    // custom-arch : une commande terminée dans un onglet qui n'a pas le focus
+    // marque la session comme « à regarder » (pastille bleue si succès, rouge
+    // si code de sortie non nul).
+    connect(session, &TerminalSession::lastCommandExitCodeChanged, this, [this, session] {
+        if (!m_window || m_sessions->indexOf(session) < 0 || (m_sessionFocused && m_window->isActive() && m_sessions->currentSession() == session)) {
+            return;
+        }
+
+        session->setAttention(true);
+    });
 }
 
 void DesktopIntegration::setWindow(QWindow *window)

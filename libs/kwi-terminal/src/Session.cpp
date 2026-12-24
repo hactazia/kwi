@@ -95,6 +95,15 @@ Session::Session(QObject *parent)
 
         connect(m_terminal.get(), &GhosttyQt::Terminal::workingDirectoryChanged, this, &Session::refreshSessionMetadata);
         connect(m_terminal.get(), &GhosttyQt::Terminal::bell, this, &Session::bell);
+        connect(m_terminal.get(), &GhosttyQt::Terminal::commandFinished, this, [this](bool hasExitCode, int exitCode) {
+            const int code{hasExitCode ? exitCode : 0};
+
+            if (m_lastCommandExitCode != code) {
+                m_lastCommandExitCode = code;
+
+                Q_EMIT lastCommandExitCodeChanged();
+            }
+        });
         connect(m_terminal.get(), &GhosttyQt::Terminal::frameChanged, &m_events, &SessionEvents::frameChanged);
         connect(m_terminal.get(), &GhosttyQt::Terminal::errorOccurred, this, [this](GhosttyQt::Terminal::Error error) {
             reportError(terminalErrorMessage(error));
@@ -641,6 +650,11 @@ Session::ProgressState Session::progressState() const
 int Session::progressPercent() const
 {
     return m_progress.percent;
+}
+
+int Session::lastCommandExitCode() const
+{
+    return m_lastCommandExitCode;
 }
 
 qint64 Session::processId() const

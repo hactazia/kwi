@@ -330,6 +330,14 @@ class KWI_TERMINAL_EXPORT Session : public QObject
      * when unknown. Interpret it together with progressState.
      */
     Q_PROPERTY(int progressPercent READ progressPercent NOTIFY progressChanged)
+    /*!
+     * \qmlproperty int Session::lastCommandExitCode
+     * \readonly
+     * Exit code reported by the shell integration for the most recent
+     * command, or 0 when unknown. Requires the shell to emit OSC 133
+     * semantic prompt markers.
+     */
+    Q_PROPERTY(int lastCommandExitCode READ lastCommandExitCode NOTIFY lastCommandExitCodeChanged)
 
 public:
     enum class State {
@@ -432,6 +440,7 @@ public:
     void setSilenceSeconds(int seconds);
     [[nodiscard]] ProgressState progressState() const;
     [[nodiscard]] int progressPercent() const;
+    [[nodiscard]] int lastCommandExitCode() const;
 
     /*!
      * \qmlmethod bool Session::sendInput(string text)
@@ -558,6 +567,7 @@ Q_SIGNALS:
      */
     void silenceDetected();
     void progressChanged();
+    void lastCommandExitCodeChanged();
     /*!
      * \qmlsignal Session::bell()
      * Emitted when the process requests a terminal bell. The embedding application
@@ -616,6 +626,7 @@ private:
     GhosttyQt::Progress m_progress;
     int m_columns{80};
     int m_rows{24};
+    int m_lastCommandExitCode{0};
     QSize m_cellPixels;
 };
 }
