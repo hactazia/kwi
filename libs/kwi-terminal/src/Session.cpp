@@ -103,6 +103,8 @@ Session::Session(QObject *parent)
 
                 Q_EMIT lastCommandExitCodeChanged();
             }
+
+            Q_EMIT commandFinished(code);
         });
         connect(m_terminal.get(), &GhosttyQt::Terminal::frameChanged, &m_events, &SessionEvents::frameChanged);
         connect(m_terminal.get(), &GhosttyQt::Terminal::errorOccurred, this, [this](GhosttyQt::Terminal::Error error) {

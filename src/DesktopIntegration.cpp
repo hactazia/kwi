@@ -92,7 +92,7 @@ void DesktopIntegration::watchSession(TerminalSession *session)
     // custom-arch : une commande terminée dans un onglet qui n'a pas le focus
     // marque la session comme « à regarder » (pastille bleue si succès, rouge
     // si code de sortie non nul).
-    connect(session, &TerminalSession::lastCommandExitCodeChanged, this, [this, session] {
+    connect(session, &TerminalSession::commandFinished, this, [this, session] {
         if (!m_window || m_sessions->indexOf(session) < 0 || (m_sessionFocused && m_window->isActive() && m_sessions->currentSession() == session)) {
             return;
         }
