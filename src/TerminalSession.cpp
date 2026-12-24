@@ -111,10 +111,8 @@ QString TerminalSession::title() const
 
 QString TerminalSession::iconName() const
 {
-    if (m_attention) {
-        return QStringLiteral("notifications");
-    }
-
+    // custom-arch : l'attention est signalée par la pastille d'état, pas en
+    // remplaçant l'icône du programme par une cloche.
     if (state() == State::Failed || (!isFinished() && progressState() == ProgressState::Error)) {
         return QStringLiteral("dialog-error");
     }
