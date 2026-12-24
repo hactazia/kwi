@@ -197,15 +197,20 @@ Controls.TabButton {
             // du titre ; les icônes de statut (attention, erreur…) priment.
             readonly property string appIcon: control.session.applicationIconName
             readonly property bool hasStatusIcon: control.showStatusIcons && control.session.iconName.length > 0
+            readonly property string iconSource: hasStatusIcon ? control.session.iconName : appIcon
+            // custom-arch : la pastille d'état doit rester visible même quand la
+            // commande en cours n'a pas d'icône (sleep, gcc, …).
+            readonly property bool hasBadge: control.session.busy || (control.session.attention && !control.checked)
 
-            visible: hasStatusIcon || appIcon.length > 0
+            visible: iconSource.length > 0 || hasBadge
             Layout.preferredWidth: Kirigami.Units.iconSizes.small
             Layout.preferredHeight: Kirigami.Units.iconSizes.small
 
             Kirigami.Icon {
                 objectName: "terminalTabIcon" + control.index
                 anchors.fill: parent
-                source: iconBox.hasStatusIcon ? control.session.iconName : iconBox.appIcon
+                visible: iconBox.iconSource.length > 0
+                source: iconBox.iconSource
                 Kirigami.Theme.textColor: titleLabel.color
             }
 
