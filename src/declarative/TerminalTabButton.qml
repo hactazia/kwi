@@ -189,8 +189,9 @@ Controls.TabButton {
     contentItem: RowLayout {
         spacing: Kirigami.Units.smallSpacing
 
-        Kirigami.Icon {
-            objectName: "terminalTabIcon" + control.index
+        // custom-arch : icône de l'application + pastille d'état.
+        Item {
+            id: iconBox
 
             // custom-arch : icône de l'application en cours (ou du shell) à gauche
             // du titre ; les icônes de statut (attention, erreur…) priment.
@@ -200,8 +201,45 @@ Controls.TabButton {
             visible: hasStatusIcon || appIcon.length > 0
             Layout.preferredWidth: Kirigami.Units.iconSizes.small
             Layout.preferredHeight: Kirigami.Units.iconSizes.small
-            source: hasStatusIcon ? control.session.iconName : appIcon
-            Kirigami.Theme.textColor: titleLabel.color
+
+            Kirigami.Icon {
+                objectName: "terminalTabIcon" + control.index
+                anchors.fill: parent
+                source: iconBox.hasStatusIcon ? control.session.iconName : iconBox.appIcon
+                Kirigami.Theme.textColor: titleLabel.color
+            }
+
+            // custom-arch : pastille d'état, en bas à droite de l'icône du programme.
+            //  - commande en cours  : point bleu qui clignote (même onglet inactif)
+            //  - commande terminée  : point bleu fixe tant que l'onglet n'est pas
+            //    réactivé (session.attention, remis à zéro au focus)
+            Rectangle {
+                id: stateDot
+
+                objectName: "terminalTabDot" + control.index
+                readonly property bool working: control.session.busy
+                readonly property bool done: control.session.attention && !control.checked
+
+                visible: working || done
+                width: Math.round(Kirigami.Units.iconSizes.small / 2.2)
+                height: width
+                radius: width / 2
+                color: Kirigami.Theme.highlightColor
+                border.width: 1
+                border.color: control.checked ? control.terminalColor : Kirigami.Theme.backgroundColor
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: -1
+                anchors.bottomMargin: -1
+
+                SequentialAnimation {
+                    running: stateDot.working
+                    loops: Animation.Infinite
+                    NumberAnimation { target: stateDot; property: "opacity"; from: 1; to: 0.2; duration: 400 }
+                    NumberAnimation { target: stateDot; property: "opacity"; from: 0.2; to: 1; duration: 400 }
+                    onStopped: stateDot.opacity = 1
+                }
+            }
         }
 
         Controls.Label {
